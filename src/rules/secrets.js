@@ -13,7 +13,26 @@ const PUBLIC_TEST_PHRASES = new Set([
   'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about',
   'test test test test test test test test test test test junk',
   'legal winner thank year wave sausage worth useful legal winner thank yellow',
+  // Defaults of common developer tools and the test suites of popular wallets.
+  'myth like bonus scare over problem client lizard pioneer submit female collect',
+  'candy maple cake sugar pudding cream honey rich smooth crumble sweet treat',
+  'spread raise short crane omit tent fringe mandate neglect detail suspect cradle',
+  'phrase upgrade clock rough situate wedding elder clever doctor stamp excess tent',
 ]);
+
+// Names that mark a value as test data shipped with the code (E2E_SRP, GANACHE_PRIVATE_KEY, KNOWN_PRIVATE_KEYS, mockSeed...).
+const TEST_DATA_NAME = /(?<![A-Za-z])(?:E2E|e2e|FIXTURES?|[Ff]ixtures?|GANACHE|[Gg]anache|HARDHAT|[Hh]ardhat|ANVIL|[Aa]nvil|MOCK|[Mm]ock|DUMMY|[Dd]ummy|KNOWN|TEST|[Tt]est|EXAMPLE|[Ee]xample|SAMPLE|[Ss]ample)(?![a-z])/;
+const looksLikeTestData = (file, offset) => TEST_DATA_NAME.test(file.text.slice(Math.max(0, offset - 240), offset));
+const TWO_DOWN = { critical: 'medium', high: 'low', medium: 'low', low: 'low' };
+
+// Public curve constants and the self-test calls of elliptic-curve libraries: 64 hex characters, never secrets.
+const PUBLIC_CONSTANTS = new Set([
+  '79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798',
+  '483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8',
+  '6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296',
+  '4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5',
+]);
+const SELF_TEST_CALL = /\b(?:isPrivate|privateAdd|privateSub|privateNegate|privateMul|isPoint|pointFromScalar|pointAddScalar|pointMultiply)\s*\(/;
 
 function bip39ChecksumOk(words) {
   const bits = words.map((w) => INDEX.get(w).toString(2).padStart(11, '0')).join('');
@@ -75,9 +94,11 @@ function findSeedPhrases(file, add) {
         });
       } else if (hit) {
         const doc = docContext(file, start);
+        const testData = !doc && looksLikeTestData(file, start);
         add({
           id: 'seed-phrase',
-          severity: doc ? 'medium' : 'critical',
+          softened: testData ? 'named like test data' : undefined,
+          severity: doc || testData ? 'medium' : 'critical',
           title: doc ? `Valid ${hit.length}-word seed phrase in documentation or a comment` : `Valid ${hit.length}-word seed phrase in plain text`,
           offset: start,
           length: end - start,
@@ -221,10 +242,13 @@ function secrets(file, add) {
       const cut = Math.max(context.lastIndexOf(';'), context.lastIndexOf('\n'), context.lastIndexOf('{'), context.lastIndexOf('}'));
       context = context.slice(cut + 1);
       if (!KEY_CONTEXT.test(context) || NOT_KEY_CONTEXT.test(context)) continue;
+      if (PUBLIC_CONSTANTS.has(m[0].replace(/^0x/, '').toLowerCase()) || SELF_TEST_CALL.test(context)) continue;
       const doc = docContext(file, m.index);
+      const testData = !doc && looksLikeTestData(file, m.index);
       add({
         id: 'hex-private-key',
-        severity: doc ? 'low' : 'high',
+        softened: testData ? 'named like test data' : undefined,
+        severity: doc || testData ? 'low' : 'high',
         title: doc ? 'Example private key in documentation or a comment' : 'Possible raw private key (64 hex characters)',
         offset: m.index,
         length: m[0].length,
@@ -241,7 +265,8 @@ function secrets(file, add) {
 
     GENERIC.lastIndex = 0;
     while ((m = GENERIC.exec(file.text))) {
-      if (PLACEHOLDER.test(m[2])) continue;
+      // Skip placeholders and values that are code glued to a string, not a literal secret.
+      if (PLACEHOLDER.test(m[2]) || /^[+)&?.]|[(){};]|\+$/.test(m[2])) continue;
       const valueAt = m.index + m[0].lastIndexOf(m[2]);
       if (tokenSpans.some(([a, b]) => valueAt < b && valueAt + m[2].length > a)) continue;
       add({
@@ -261,4 +286,4 @@ function secrets(file, add) {
   findSeedPhrases(file, add);
 }
 
-module.exports = { secrets, bip39ChecksumOk };
+module.exports = { secrets, bip39ChecksumOk, TWO_DOWN };

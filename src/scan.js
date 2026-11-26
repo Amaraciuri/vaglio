@@ -94,6 +94,7 @@ function scanTarget(target, opts = {}) {
         snippet,
         detail: f.detail,
         fix: f.fix,
+        softened: f.softened,
         // Internal fingerprint of the secret, used to merge repeats. Removed before the result is returned.
         _key: f.secret ? crypto.createHash('sha256').update(`${f.id}:${f.secret}`).digest('hex').slice(0, 20) : null,
       });
@@ -106,7 +107,8 @@ function scanTarget(target, opts = {}) {
   // findings there. Behaviour findings are softened only for code you declare as your own.
   const twoDown = { critical: 'medium', high: 'low', medium: 'low' };
   for (const f of findings) {
-    if (!TEST_PATH.test(f.file)) continue;
+    if (f.softened === undefined) delete f.softened;
+    if (f.softened || !TEST_PATH.test(f.file)) continue;
     if (f.category === 'secrets' && twoDown[f.severity]) {
       f.severity = twoDown[f.severity];
       f.softened = 'test or example folder';

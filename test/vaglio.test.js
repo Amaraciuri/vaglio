@@ -188,6 +188,35 @@ test('raw hex keys need key-like context; transaction hashes are left alone', ()
   assert.ok(!JSON.stringify(r).includes(key), 'key value is redacted everywhere');
 });
 
+test('test data bundled in shipped code is recognised and does not sink the grade', () => {
+  const words = phraseFrom('vaglio-test-e');
+  const k1 = crypto.createHash('sha256').update('vaglio-k1').digest('hex');
+  const k2 = crypto.createHash('sha256').update('vaglio-k2').digest('hex');
+  const real = crypto.createHash('sha256').update('vaglio-k3').digest('hex');
+  const gx = '79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798';
+  const bundle =
+    `var f={FIXTURE_STATE_METADATA_VERSION:74,E2E_SRP:"${words.join(' ')}"};` +
+    `f.GANACHE_PRIVATE_KEY="0x${k1}";d=f.KNOWN_PRIVATE_KEYS=["${k2}"];` +
+    `i(e.isPrivate(n("${gx}")));i(r.from(e.privateAdd(n("${k1}"),n("${k2}"))));` +
+    'var u=this.baseUrl+"?apikey="+this.apiKey+"&module="+e;' +
+    'var m="spread raise short crane omit tent fringe mandate neglect detail suspect cradle";';
+  const r = scanTarget(project({ 'background-6.js': bundle }), { trusted: false });
+  const seen = r.findings.map((f) => [f.id, f.severity, f.softened || '']);
+  assert.deepEqual(seen.sort(), [
+    ['hex-private-key', 'low', 'named like test data'],
+    ['hex-private-key', 'low', 'named like test data'],
+    ['seed-phrase', 'medium', 'named like test data'],
+    ['seed-phrase-public-test', 'low', ''],
+  ]);
+  assert.equal(r.grade, 'A');
+  assert.ok(!JSON.stringify(r).includes(words.slice(1, 4).join(' ')));
+
+  // The same shapes without test-like names keep their full weight.
+  const live = scanTarget(project({ 'bg.js': `var cfg={signerPrivateKey:"0x${real}"};var s="${phraseFrom('vaglio-test-f').join(' ')}";` }), { trusted: false });
+  assert.deepEqual(live.findings.map((f) => f.severity).sort(), ['critical', 'high']);
+  assert.equal(live.grade, 'F');
+});
+
 test('PEM private key: found, body never shown', () => {
   const { privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
   const pem = privateKey.export({ type: 'pkcs8', format: 'pem' });
