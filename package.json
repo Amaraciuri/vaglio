@@ -1,0 +1,32 @@
+{
+  "name": "vaglio",
+  "version": "0.1.0",
+  "description": "Free, offline first-pass security check: leaked keys and seed phrases, secrets leaving the device, risky browser extensions, and post-quantum readiness.",
+  "license": "MIT",
+  "bin": {
+    "vaglio": "bin/vaglio.js"
+  },
+  "main": "src/scan.js",
+  "files": [
+    "bin",
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test",
+    "selfcheck": "node bin/vaglio.js scan . --fail-on high"
+  },
+  "keywords": [
+    "security",
+    "post-quantum",
+    "wallet",
+    "seed-phrase",
+    "secrets",
+    "chrome-extension",
+    "static-analysis"
+  ]
+}

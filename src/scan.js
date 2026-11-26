@@ -1,0 +1,169 @@
+'use strict';
+// Runs every rule over a target and returns one result object. No network access happens here.
+const fs = require('node:fs');
+const crypto = require('node:crypto');
+const path = require('node:path');
+const { iterFiles } = require('./walk');
+const { makeFile, rank, downgrade, TEST_PATH } = require('./util');
+const { secrets } = require('./rules/secrets');
+const { exfil } = require('./rules/exfil');
+const { cryptoInventory } = require('./rules/crypto');
+const { endpoints } = require('./rules/endpoints');
+const { extensionCollect, extensionFinalize } = require('./rules/extension');
+const WORDS = new Set(require('./bip39-words'));
+
+// Last line of defence so a report never repeats a secret in full.
+function sanitize(s) {
+  if (!s) return s;
+  let out = s.replace(/(?:0x)?[0-9a-fA-F]{64,}/g, (m) => `${m.slice(0, 6)}…[redacted]`);
+  out = out.replace(/(?:\b[a-z]{3,8}\b[ ,"']+){5,}\b[a-z]{3,8}\b/g, (m) => {
+    const words = m.match(/[a-z]+/g);
+    const seedy = words.filter((w) => WORDS.has(w)).length;
+    return seedy >= 6 && seedy >= words.length * 0.8 ? `${words[0]} …[seed words redacted]` : m;
+  });
+  return out;
+}
+
+// Grade: F = something critical, D = something high, C = three or more medium, B = one or two, A = none.
+// Broad permissions alone say what an extension could do, not that it does anything wrong:
+// however many there are, together they weigh as one medium finding.
+function gradeOf(counts, findings = []) {
+  if (counts.critical) return 'F';
+  if (counts.high) return 'D';
+  const permissionOnly = findings.filter((f) => f.severity === 'medium' && f.category === 'extension' && !f.softened).length;
+  // Findings in test and example folders are listed with that note, but do not move the grade.
+  const softened = findings.filter((f) => f.severity === 'medium' && f.softened).length;
+  const medium = counts.medium - softened - (permissionOnly ? permissionOnly - 1 : 0);
+  if (medium >= 3) return 'C';
+  if (medium) return 'B';
+  return 'A';
+}
+
+/**
+ * opts.trusted   true when scanning your own code: honours .vaglioignore and softens findings in test folders.
+ *                Leave false for anything you did not write (extensions, downloaded apps): the scanned code
+ *                must not be able to switch its own findings off.
+ * opts.includeDeps  also walk node_modules and similar folders.
+ */
+function scanTarget(target, opts = {}) {
+  const started = Date.now();
+  const abs = path.resolve(target);
+  if (!fs.existsSync(abs)) throw new Error(`path not found: ${target}`);
+  // An extension installed from a store carries this file. It is someone else's code whatever the caller says.
+  const storeInstalled = fs.existsSync(path.join(abs, '_metadata', 'verified_contents.json'));
+  const trusted = !!opts.trusted && fs.statSync(abs).isDirectory() && !storeInstalled;
+
+  const stats = { files: 0, binaries: 0, bytes: 0, ignored: 0, skipped: [] };
+  const findings = [];
+  const inventory = new Map();
+  const hosts = new Map();
+  const extState = { manifests: [], locales: new Map(), signals: [] };
+  const netState = {};
+
+  for (const raw of iterFiles(abs, stats, { useIgnore: trusted, includeDeps: opts.includeDeps })) {
+    stats.files++;
+    stats.bytes += raw.size;
+    if (raw.binary) stats.binaries++;
+    const file = makeFile(raw);
+    const pending = [];
+    const add = (f) => {
+      // Register where the secret sits, so that no excerpt of this file can show it.
+      if (f.mask && f.length) file.redact(f.offset, f.offset + f.length, f.mask(file.text.slice(f.offset, f.offset + f.length)));
+      if (f.redact) file.redact(f.redact[0], f.redact[1], f.redact[2]);
+      pending.push(f);
+    };
+    secrets(file, add);
+    exfil(file, add);
+    cryptoInventory(file, add, inventory);
+    endpoints(file, add, hosts, netState);
+    extensionCollect(file, extState);
+
+    for (const f of pending) {
+      let snippet = null;
+      if (!f.noSnippet && !file.binary) {
+        const parts = f.parts || [[(f.offset || 0) - (f.before ?? 50), (f.offset || 0) + (f.length || 0) + (f.after ?? 70)]];
+        snippet = sanitize(file.snippet(parts));
+      }
+      findings.push({
+        id: f.id,
+        category: f.category || 'secrets',
+        severity: f.severity,
+        title: f.title,
+        file: file.path,
+        line: file.binary ? null : file.lineAt(f.offset || 0),
+        snippet,
+        detail: f.detail,
+        fix: f.fix,
+        // Internal fingerprint of the secret, used to merge repeats. Removed before the result is returned.
+        _key: f.secret ? crypto.createHash('sha256').update(`${f.id}:${f.secret}`).digest('hex').slice(0, 20) : null,
+      });
+    }
+  }
+
+  const extensions = extensionFinalize(extState, (f) => findings.push({ snippet: null, ...f }));
+
+  // Test and example folders are full of throwaway keys and phrases: soften "secret left in code"
+  // findings there. Behaviour findings are softened only for code you declare as your own.
+  const twoDown = { critical: 'medium', high: 'low', medium: 'low' };
+  for (const f of findings) {
+    if (!TEST_PATH.test(f.file)) continue;
+    if (f.category === 'secrets' && twoDown[f.severity]) {
+      f.severity = twoDown[f.severity];
+      f.softened = 'test or example folder';
+    } else if (trusted && f.category !== 'secrets' && rank(f.severity) < rank('low')) {
+      f.severity = downgrade(f.severity);
+      f.softened = 'test or example folder';
+    }
+  }
+
+  // The same secret copied into several files (builds, type files, docs) is reported once.
+  const firstByKey = new Map();
+  const merged = [];
+  for (const f of [...findings].sort((a, b) => rank(a.severity) - rank(b.severity))) {
+    if (f._key && firstByKey.has(f._key)) {
+      firstByKey.get(f._key).alsoIn++;
+      continue;
+    }
+    if (f._key) firstByKey.set(f._key, f);
+    f.alsoIn = 0;
+    merged.push(f);
+  }
+  findings.length = 0;
+  for (const f of merged) {
+    delete f._key;
+    if (!f.alsoIn) delete f.alsoIn;
+    findings.push(f);
+  }
+
+  findings.sort((a, b) => rank(a.severity) - rank(b.severity) || a.file.localeCompare(b.file) || (a.line || 0) - (b.line || 0));
+
+  const counts = { critical: 0, high: 0, medium: 0, low: 0, info: 0 };
+  for (const f of findings) counts[f.severity]++;
+
+  const inv = [...inventory.values()].sort((a, b) => b.refs - a.refs);
+  const pq = {
+    vulnerable: inv.filter((a) => a.status === 'quantum-vulnerable'),
+    postQuantum: inv.filter((a) => a.status === 'post-quantum'),
+    weak: inv.filter((a) => a.status === 'broken' || a.status === 'weak'),
+  };
+  pq.readiness = !pq.vulnerable.length && !pq.postQuantum.length ? 'no public-key cryptography found' : pq.postQuantum.length ? (pq.vulnerable.length ? 'migration started' : 'post-quantum only') : 'not started';
+
+  return {
+    tool: 'vaglio',
+    schema: 1,
+    target,
+    kind: 'scan',
+    trusted,
+    grade: gradeOf(counts, findings),
+    counts,
+    stats: { ...stats, ms: Date.now() - started },
+    findings,
+    extensions,
+    hosts: [...hosts.values()]
+      .map((h) => ({ host: h.host, refs: h.refs, files: h.files.size, insecure: h.insecure, ip: h.ip }))
+      .sort((a, b) => b.refs - a.refs),
+    crypto: pq,
+  };
+}
+
+module.exports = { scanTarget, gradeOf, sanitize };

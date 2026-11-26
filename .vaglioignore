@@ -1,0 +1,4 @@
+# Paths vaglio skips when it scans this repository (only honoured for code you scan as your own).
+# The tests build fake leaky projects on purpose, and the rule files spell out the patterns they look for.
+test/
+src/rules/
