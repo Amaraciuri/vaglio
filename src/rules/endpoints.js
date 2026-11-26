@@ -17,7 +17,38 @@ const LOCAL = /^(localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|10\.\d+\.\d+\.\d+|192\.
 const { docContext } = require('../util');
 const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;
 
+// A web address written straight into a network call: the short list worth reading first.
+const U = '((?:https?|wss?):\\/\\/[^"\'`\\s]{3,300})';
+const DIRECT = new RegExp(
+  [
+    `(?:\\b(?:fetch|sendBeacon)|\\baxios(?:\\s*\\.\\s*\\w+)?|\\$\\.(?:ajax|post|get)|\\b(?:http|client|api|dio)\\.(?:get|post|put|patch))\\s*\\(\\s*["'\`]${U}`,
+    `new\\s+(?:WebSocket|EventSource)\\s*\\(\\s*["'\`]${U}`,
+    `\\.open\\s*\\(\\s*["'\`][A-Za-z]{3,7}["'\`]\\s*,\\s*["'\`]${U}`,
+  ].join('|'),
+  'g',
+);
+
+function directCalls(file, state) {
+  if (file.binary) return;
+  state.direct = state.direct || new Map();
+  DIRECT.lastIndex = 0;
+  let m;
+  while ((m = DIRECT.exec(file.text))) {
+    const raw = m[1] || m[2] || m[3];
+    // Keep host and path. Query strings can carry keys, so they are never copied into the report.
+    const noQuery = raw.split(/[?#]/)[0].replace(/\$\{[^}]*\}/g, '{…}');
+    const host = (/^[a-z]+:\/\/([^/:]+)/i.exec(noQuery) || [])[1];
+    if (!host || LOCAL.test(host)) continue;
+    const url = noQuery + (raw.length > raw.split(/[?#]/)[0].length ? '?…' : '');
+    const d = state.direct.get(url) || { url, host: host.toLowerCase(), refs: 0, files: new Set() };
+    d.refs++;
+    d.files.add(file.path);
+    state.direct.set(url, d);
+  }
+}
+
 function endpoints(file, add, hosts, state = {}) {
+  directCalls(file, state);
   URL_RE.lastIndex = 0;
   let m;
   const plain = new Map();

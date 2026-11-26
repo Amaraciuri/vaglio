@@ -164,6 +164,9 @@ function scanTarget(target, opts = {}) {
     hosts: [...hosts.values()]
       .map((h) => ({ host: h.host, refs: h.refs, files: h.files.size, insecure: h.insecure, ip: h.ip }))
       .sort((a, b) => b.refs - a.refs),
+    directCalls: [...(netState.direct ? netState.direct.values() : [])]
+      .map((d) => ({ url: d.url, host: d.host, refs: d.refs, files: d.files.size }))
+      .sort((a, b) => b.refs - a.refs || a.url.localeCompare(b.url)),
     crypto: pq,
   };
 }

@@ -217,6 +217,32 @@ test('test data bundled in shipped code is recognised and does not sink the grad
   assert.equal(live.grade, 'F');
 });
 
+test('addresses called directly, keys inside addresses, and two false alarms from a real extension', () => {
+  // Made-up value in the shape of a provider key.
+  const key = ['0f1e2d3c', '4b5a', '6978', '8796', 'a5b4c3d2e1f0'].join('-');
+  const dir = project({
+    'ui.js':
+      'const a=await fetch("https://prices.some-dex.dev/chart/get_price");' +
+      `const b=await fetch("https://pro-api.some-market.com/v1/quotes?PRO_API_KEY=${key}&symbol=X");` +
+      'const ws=new WebSocket("wss://stream.some-dex.dev/live");' +
+      'x.open("POST","https://collect.some-stats.io/v1/batch");' +
+      'const c=await fetch(`https://rpc.some-chain.io/v3/${projectId}`);' +
+      'const msg={"This is a very common password":"english_wikipedia"===e.dictionary_name?1:2};',
+    'index.css': '.grid{grid-template-areas:"icon sub sub sub sub sub sub sub sub sub sub sub" "icon sub sub sub sub sub sub sub sub sub sub sub";}',
+  });
+  const r = scanTarget(dir, { trusted: false });
+  assert.deepEqual(r.directCalls.map((d) => d.url), [
+    'https://collect.some-stats.io/v1/batch',
+    'https://prices.some-dex.dev/chart/get_price',
+    'https://pro-api.some-market.com/v1/quotes?…',
+    'https://rpc.some-chain.io/v3/{…}',
+    'wss://stream.some-dex.dev/live',
+  ]);
+  assert.deepEqual(r.findings.map((f) => f.id), ['credential-in-url']);
+  assert.match(r.findings[0].title, /PRO_API_KEY/);
+  assert.ok(!JSON.stringify(r).includes(key), 'the key is not copied into the report');
+});
+
 test('PEM private key: found, body never shown', () => {
   const { privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
   const pem = privateKey.export({ type: 'pkcs8', format: 'pem' });

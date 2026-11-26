@@ -78,12 +78,21 @@ function renderScan(r, opts = {}) {
 
   printFindings(out, p, r.findings, opts);
 
+  if (r.directCalls && r.directCalls.length) {
+    out.push('', p.bold('── Addresses this code calls directly '.padEnd(64, '─')));
+    for (const d of r.directCalls.slice(0, opts.all ? Infinity : 25)) {
+      out.push(`  ${d.url} ${p.dim(`· ${d.refs}×`)}`);
+    }
+    if (!opts.all && r.directCalls.length > 25) out.push(p.dim(`  … ${r.directCalls.length - 25} more`));
+    out.push(p.dim('  Written straight into a network call. Addresses built at run time are not in this list.'));
+  }
+
   if (r.hosts.length) {
-    out.push('', p.bold('── Servers this code refers to '.padEnd(64, '─')));
-    for (const h of r.hosts.slice(0, opts.all ? 200 : 15)) {
+    out.push('', p.bold(`── Servers this code refers to (${r.hosts.length}) `.padEnd(64, '─')));
+    for (const h of r.hosts.slice(0, opts.all ? Infinity : 15)) {
       out.push(`  ${h.host}${h.insecure ? p.yellow('  (unencrypted)') : ''}${h.ip ? p.yellow('  (raw IP address)') : ''} ${p.dim(`· ${h.refs} reference${h.refs > 1 ? 's' : ''} in ${h.files} file${h.files > 1 ? 's' : ''}`)}`);
     }
-    if (!opts.all && r.hosts.length > 15) out.push(p.dim(`  … ${r.hosts.length - 15} more`));
+    if (!opts.all && r.hosts.length > 15) out.push(p.dim(`  … ${r.hosts.length - 15} more. Use --all for the full list.`));
   }
 
   const c = r.crypto;

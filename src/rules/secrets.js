@@ -111,7 +111,8 @@ function findSeedPhrases(file, add) {
             ? 'If it is only an example, nothing to do. If it was ever a real wallet, treat that wallet as compromised.'
             : 'Treat the wallet as compromised: move the funds to a new wallet, then remove the phrase from the code and its history.',
         });
-      } else {
+      } else if (new Set(run.map((x) => x.w)).size >= 8 && !/\.(css|scss|sass|less|styl)$/i.test(file.path)) {
+        // Without a valid checksum, repeated words (CSS grid areas, filler text) are not a phrase.
         add({
           id: 'seed-phrase-like',
           severity: docContext(file, start) ? 'low' : 'medium',
@@ -150,6 +151,8 @@ const TOKENS = [
 
 const GENERIC = /\b(api[_-]?key|api[_-]?secret|secret[_-]?key|client[_-]?secret|auth[_-]?token|access[_-]?token|password|passwd)\b["']?\s*[:=]\s*["'`]([^"'`\s]{12,120})["'`]/gi;
 const PLACEHOLDER = /^(your|my|xxx+|changeme|example|test|dummy|placeholder|sample|todo|none|null|undefined|<|\$\{|\{\{|process\.env|env\.)|(.)\2{7,}|^\*+$/i;
+
+const URL_SECRET = /[?&]([A-Za-z_]*(?:key|token|secret|passwd|password)[A-Za-z_]*)=([A-Za-z0-9_-]{16,})(?![A-Za-z0-9_-])/gi;
 
 const KEY_FILE = /^(id_rsa|id_dsa|id_ecdsa|id_ed25519)$|\.(pem|p12|pfx|jks|keystore)$/i;
 const SEED_FILE = /^(mnemonic|seed|seed[-_]?phrase|passphrase|private[-_]?key|recovery[-_]?phrase)[\w.-]*\.(txt|json|md|csv)$/i;
@@ -267,6 +270,10 @@ function secrets(file, add) {
     while ((m = GENERIC.exec(file.text))) {
       // Skip placeholders and values that are code glued to a string, not a literal secret.
       if (PLACEHOLDER.test(m[2]) || /^[+)&?.]|[(){};]|\+$/.test(m[2])) continue;
+      // `"…a very common password":"x"` is a sentence ending in the word, not a setting called password.
+      const afterName = file.text[m.index + m[1].length];
+      const beforeName = file.text[m.index - 1] || '';
+      if (/["']/.test(afterName) && !/["']/.test(beforeName)) continue;
       const valueAt = m.index + m[0].lastIndexOf(m[2]);
       if (tokenSpans.some(([a, b]) => valueAt < b && valueAt + m[2].length > a)) continue;
       add({
@@ -281,6 +288,24 @@ function secrets(file, add) {
         fix: 'Rotate it and load it from the environment or a secret manager.',
       });
     }
+  }
+
+  URL_SECRET.lastIndex = 0;
+  while ((m = URL_SECRET.exec(file.text))) {
+    if (PLACEHOLDER.test(m[2]) || !/\d/.test(m[2])) continue;
+    const valueAt = m.index + m[0].length - m[2].length;
+    if (tokenSpans.some(([a, b]) => valueAt < b && valueAt + m[2].length > a)) continue;
+    add({
+      id: 'credential-in-url',
+      severity: docContext(file, m.index) ? 'low' : 'medium',
+      title: `Key written inside a web address (${m[1]})`,
+      offset: valueAt,
+      length: m[2].length,
+      mask: maskSecret,
+      secret: m[2],
+      detail: 'Anyone who reads this code can copy the key and use the service as you. Keys in addresses also end up in logs and browser history.',
+      fix: 'Replace the key at the provider. If the call must come from an app or extension, route it through your own server that holds the key.',
+    });
   }
 
   findSeedPhrases(file, add);

@@ -49,6 +49,8 @@ Pattern matching and a little arithmetic. No model is involved, so results are t
 - **Seed phrases**: runs of 12 to 24 words from the BIP39 word list, confirmed with the BIP39 checksum. A phrase that passes is a working wallet seed.
 - **Private keys**: PEM blocks, and 64-hex-character values assigned to something named like a key. Transaction hashes and curve constants are left alone.
 - **Secrets leaving the device**: a value named like a wallet secret (`mnemonic`, `privateKey`, `p_key`, `seedPhrase`…) located inside or right next to a network call (`fetch`, `axios`, `XMLHttpRequest`, `WebSocket`, common mobile HTTP clients), a storage write, or a log line.
+- **Keys inside web addresses**: `?apikey=…` style parameters with a real-looking value.
+- **Addresses called directly**: web addresses written straight into a network call, listed apart from the long list of every server the code mentions.
 - **Extensions**: read from `manifest.json` and from the pages and scripts in the package.
 - **Cryptography inventory**: references to RSA, elliptic curves and Diffie-Hellman (to migrate one day), to ML-KEM, ML-DSA and SLH-DSA (post-quantum), and to MD5, SHA-1, DES, RC4 and ECB (weak today).
 - **Server check**: a handful of TLS handshakes offering only the hybrid group `X25519MLKEM768` (and two siblings), then the default one. The server either accepts or refuses.
@@ -115,7 +117,7 @@ Tell its authors privately first and give them time to fix it. Publishing a leak
 ## Development
 
 ```sh
-npm test          # 20 tests, fixtures are generated at run time
+npm test          # fixtures are generated at run time
 npm run selfcheck # vaglio scans itself
 ```
 
