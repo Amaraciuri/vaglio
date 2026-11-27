@@ -16,5 +16,11 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: npm test
+      - name: the web page starts
+        run: |
+          node bin/vaglio.js serve --port 8099 &
+          sleep 2
+          curl -fsS http://127.0.0.1:8099/healthz
+          curl -fsS -o /dev/null http://127.0.0.1:8099/
       - name: vaglio scans itself
         run: node bin/vaglio.js scan . --fail-on high

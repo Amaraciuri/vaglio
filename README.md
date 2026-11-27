@@ -1,17 +1,22 @@
 # vaglio
 
-A free, offline, first-pass security check for code you ship and code you install.
+A free, first-pass security check for code you ship, code you install, and websites you run.
 
 *Vaglio* is Italian for a sieve, and for looking at something closely before you trust it.
 
-It answers four questions:
+It comes in two parts:
+
+- **A website check** (`vaglio site`, or the web page from `vaglio serve`): 27 passive checks on any site, a grade, and the fixes in order, with ready-to-paste configuration for your host.
+- **A code check** (`vaglio scan`, `vaglio extensions`): runs on your machine, on folders, apps and browser extensions, and sends nothing anywhere.
+
+The code check answers four questions:
 
 1. **Is a wallet secret leaving the device?** Seed phrases or private keys placed in network requests, written to storage in clear, or printed to logs.
 2. **Did someone leave keys in the code?** Seed phrases (checksum-verified), raw private keys, key files, service tokens, hardcoded credentials.
 3. **What is this browser extension allowed to do?** Access to every site, clipboard, cookies, traffic interception, code loaded from outside the package.
 4. **How far is this from post-quantum?** An inventory of the cryptography the code uses, and whether a server already accepts the hybrid post-quantum key exchange.
 
-It runs on your machine, uses fixed rules (no AI, no account, no API key), and sends nothing anywhere.
+Both use fixed rules: no AI is needed, there is no account and no API key.
 
 ## Quick start
 
@@ -24,12 +29,61 @@ cd vaglio
 node bin/vaglio.js scan ./my-project          # a folder of code
 node bin/vaglio.js scan ./wallet.apk          # an app or extension package: .apk .ipa .crx .zip .xpi
 node bin/vaglio.js extensions                 # every browser extension installed on this computer
-node bin/vaglio.js domain example.org         # a server, seen from the outside
+node bin/vaglio.js domain example.org         # a server's TLS and post-quantum support
+node bin/vaglio.js site example.org           # the full website check, in the terminal
+npm start                                     # the web page, on http://localhost:8080
 ```
 
 To type `vaglio` instead of `node bin/vaglio.js`, run `npm install -g .` inside the folder.
 
-## What it works on
+## The website check
+
+It reads a site the way any visitor's browser does: up to 20 pages found from the home page and the sitemap (robots.txt is respected), the scripts those pages load from the site itself, and the public records of the domain. Nothing is submitted, guessed or attacked.
+
+| Area | Checks |
+| --- | --- |
+| Connection | HTTPS, redirect from http://, trusted certificate, expiry, TLS 1.3, TLS 1.0/1.1 refused, post-quantum key exchange (X25519MLKEM768) |
+| Headers | HSTS, Content-Security-Policy (judged on what it allows, not only on whether it is there), clickjacking protection, nosniff, Referrer-Policy, Permissions-Policy, version leaks |
+| Cookies | Secure, HttpOnly and SameSite on session cookies |
+| Page content | mixed content, forms posting over http://, CDN scripts without an integrity check |
+| Code the pages load | Supabase service keys, cloud and payment keys, private keys and seed phrases in public JavaScript; libraries with published vulnerabilities, looked up in the [OSV](https://osv.dev) database |
+| Domain and email | SPF, DMARC, DNSSEC, CAA, and subdomains (from certificate transparency logs) whose DNS points at a name that no longer exists |
+
+Each problem is reported once, however many pages share it, and the score counts fixes, not pages. Header fixes come as one block for the platform the site runs on (Apache/LiteSpeed, nginx, Cloudflare, Netlify, Vercel, Express), and missing DNS records come ready to add.
+
+**Score.** 100 minus 35 per critical, 15 per high, 6 per medium and 2 per low problem (lows count for 10 at most). A is 90 or more, B 75, C 60, D 40. Any critical problem means F; any high problem caps the grade at C. Notes do not count.
+
+**What leaves the server.** The requests a visitor's browser would make to the site; DNS lookups through dns.google (Cloudflare as fallback); one query to crt.sh (Cert Spotter as fallback) for subdomains; library names and versions to osv.dev. If `ANTHROPIC_API_KEY` is set, the finding titles (never page content or anything found in the code) go to Claude for the summary paragraph.
+
+### Running the web page
+
+```sh
+npm start                # or: node bin/vaglio.js serve --port 8080
+```
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `PORT` | 8080 | Port to listen on |
+| `VAGLIO_DATA_DIR` | `./data` | Where reports are kept. Mount a volume here to keep them across deploys |
+| `VAGLIO_MAX_PAGES` | 20 | Pages read per scan |
+| `VAGLIO_RATE_LIMIT` | 6 | Scans per visitor per 10 minutes |
+| `VAGLIO_CONCURRENT` | 3 | Scans running at once (others wait in line) |
+| `VAGLIO_TRUST_PROXY` | off | Set to `1` behind a proxy so the visitor address comes from `X-Forwarded-For` |
+| `VAGLIO_KEEP_DAYS` | 30 | Reports older than this are deleted |
+| `ANTHROPIC_API_KEY` | none | Optional. Lets Claude write the summary paragraph. The grade never depends on it |
+| `VAGLIO_AI_MODEL` | `claude-haiku-5-5` | Model for that paragraph |
+
+The same site scanned again within 10 minutes is served from cache. Each report has an unguessable link; reports are not listed anywhere.
+
+### Deploying
+
+The repository has a `Dockerfile` (Node.js 24, which ships OpenSSL 3.5 for the post-quantum test). On Railway: New project → Deploy from GitHub repo → this repository. Railway builds the Dockerfile and sets `PORT` itself. Add a volume mounted at `/app/data` so reports survive deploys. Any host that runs a container works the same way.
+
+### Safety of a public scanner
+
+A service that fetches any address it is given can be pointed at private networks. vaglio refuses anything that is not http or https on ports 80 and 443, refuses names like `localhost` and `.internal`, and checks every address a name resolves to inside the connection itself, on every redirect, so private, loopback, link-local and cloud metadata addresses are never reached. Visitors are rate limited, the number of running scans is capped, and responses are size- and time-limited. The page itself sends a strict Content-Security-Policy and inserts every value from a scanned site as text.
+
+## What the code check works on
 
 Anything made of files. It is not limited to blockchain projects.
 
@@ -111,7 +165,8 @@ Tell its authors privately first and give them time to fix it. Publishing a leak
 - SARIF and CBOM (CycloneDX) output, so results plug into existing security tooling
 - Follow values across functions for the JavaScript checks
 - Plug-in point for smart-contract analysers
-- Public scanner page and a nightly public table for the `domain` check
+- Website check: a headless-browser layer to see scripts added at run time, and deeper checks for site owners who verify their domain with a DNS record
+- A nightly public table of post-quantum readiness for exchanges, wallets and banks
 - Cloud checks you run with your own read-only credentials: public buckets, who can read signing keys
 
 ## Development

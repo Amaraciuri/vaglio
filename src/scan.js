@@ -39,6 +39,40 @@ function gradeOf(counts, findings = []) {
   return 'A';
 }
 
+// Runs rules over one file and returns its findings with excerpts already redacted.
+// Each finding keeps a private _key (a hash of the secret) so callers can merge repeats.
+function inspectFile(raw, run) {
+  const file = makeFile(raw);
+  const pending = [];
+  const add = (f) => {
+    // Register where the secret sits, so that no excerpt of this file can show it.
+    if (f.mask && f.length) file.redact(f.offset, f.offset + f.length, f.mask(file.text.slice(f.offset, f.offset + f.length)));
+    if (f.redact) file.redact(f.redact[0], f.redact[1], f.redact[2]);
+    pending.push(f);
+  };
+  run(file, add);
+  return pending.map((f) => {
+    let snippet = null;
+    if (!f.noSnippet && !file.binary) {
+      const parts = f.parts || [[(f.offset || 0) - (f.before ?? 50), (f.offset || 0) + (f.length || 0) + (f.after ?? 70)]];
+      snippet = sanitize(file.snippet(parts));
+    }
+    return {
+      id: f.id,
+      category: f.category || 'secrets',
+      severity: f.severity,
+      title: f.title,
+      file: file.path,
+      line: file.binary ? null : file.lineAt(f.offset || 0),
+      snippet,
+      detail: f.detail,
+      fix: f.fix,
+      softened: f.softened,
+      _key: f.secret ? crypto.createHash('sha256').update(`${f.id}:${f.secret}`).digest('hex').slice(0, 20) : null,
+    };
+  });
+}
+
 /**
  * opts.trusted   true when scanning your own code: honours .vaglioignore and softens findings in test folders.
  *                Leave false for anything you did not write (extensions, downloaded apps): the scanned code
@@ -64,41 +98,15 @@ function scanTarget(target, opts = {}) {
     stats.files++;
     stats.bytes += raw.size;
     if (raw.binary) stats.binaries++;
-    const file = makeFile(raw);
-    const pending = [];
-    const add = (f) => {
-      // Register where the secret sits, so that no excerpt of this file can show it.
-      if (f.mask && f.length) file.redact(f.offset, f.offset + f.length, f.mask(file.text.slice(f.offset, f.offset + f.length)));
-      if (f.redact) file.redact(f.redact[0], f.redact[1], f.redact[2]);
-      pending.push(f);
-    };
-    secrets(file, add);
-    exfil(file, add);
-    cryptoInventory(file, add, inventory);
-    endpoints(file, add, hosts, netState);
-    extensionCollect(file, extState);
-
-    for (const f of pending) {
-      let snippet = null;
-      if (!f.noSnippet && !file.binary) {
-        const parts = f.parts || [[(f.offset || 0) - (f.before ?? 50), (f.offset || 0) + (f.length || 0) + (f.after ?? 70)]];
-        snippet = sanitize(file.snippet(parts));
-      }
-      findings.push({
-        id: f.id,
-        category: f.category || 'secrets',
-        severity: f.severity,
-        title: f.title,
-        file: file.path,
-        line: file.binary ? null : file.lineAt(f.offset || 0),
-        snippet,
-        detail: f.detail,
-        fix: f.fix,
-        softened: f.softened,
-        // Internal fingerprint of the secret, used to merge repeats. Removed before the result is returned.
-        _key: f.secret ? crypto.createHash('sha256').update(`${f.id}:${f.secret}`).digest('hex').slice(0, 20) : null,
-      });
-    }
+    findings.push(
+      ...inspectFile(raw, (file, add) => {
+        secrets(file, add);
+        exfil(file, add);
+        cryptoInventory(file, add, inventory);
+        endpoints(file, add, hosts, netState);
+        extensionCollect(file, extState);
+      }),
+    );
   }
 
   const extensions = extensionFinalize(extState, (f) => findings.push({ snippet: null, ...f }));
@@ -171,4 +179,4 @@ function scanTarget(target, opts = {}) {
   };
 }
 
-module.exports = { scanTarget, gradeOf, sanitize };
+module.exports = { scanTarget, gradeOf, sanitize, inspectFile };

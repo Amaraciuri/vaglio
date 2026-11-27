@@ -101,7 +101,7 @@ function describeCert(cert) {
 async function checkDomain(input, opts = {}) {
   const { host, port } = parseTarget(input);
   const timeout = opts.timeoutMs || 8000;
-  const extra = opts.ca ? { ca: opts.ca } : {};
+  const extra = { ...(opts.ca ? { ca: opts.ca } : {}), ...(opts.lookup ? { lookup: opts.lookup } : {}) };
   const started = Date.now();
   const result = { tool: 'vaglio', schema: 1, kind: 'domain', target: `${host}${port === 443 ? '' : `:${port}`}`, host, port, findings: [] };
   const add = (severity, title, detail, fix) => result.findings.push({ id: `tls-${result.findings.length + 1}`, category: 'tls', severity, title, detail, fix });
@@ -117,7 +117,13 @@ async function checkDomain(input, opts = {}) {
 
   const tls13 = base.protocol === 'TLSv1.3' ? true : (await handshake(host, port, { ...extra, minVersion: 'TLSv1.3' }, timeout)).ok;
   const tls12 = (await handshake(host, port, { ...extra, maxVersion: 'TLSv1.2' }, timeout)).ok;
-  result.protocols = { tls13, tls12 };
+  // TLS 1.0 and 1.1 are retired. OpenSSL refuses them unless the security level is lowered for the test.
+  let legacy = null;
+  if (opts.testLegacy) {
+    const r = await handshake(host, port, { ...extra, minVersion: 'TLSv1', maxVersion: 'TLSv1.1', ciphers: 'DEFAULT@SECLEVEL=0' }, timeout);
+    legacy = r.ok ? r.protocol : false;
+  }
+  result.protocols = { tls13, tls12, legacy };
 
   const groups = [];
   const testable = PQ_GROUPS.filter(localSupport);

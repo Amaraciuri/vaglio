@@ -2,7 +2,7 @@
 const { scanTarget } = require('./scan');
 const { checkDomain } = require('./tls');
 const { scanInstalled } = require('./installed');
-const { renderScan, renderDomain, renderExtensions } = require('./report');
+const { renderScan, renderDomain, renderExtensions, renderSite } = require('./report');
 const { rank, SEVERITIES } = require('./util');
 const pkg = require('../package.json');
 
@@ -12,6 +12,9 @@ Usage
   vaglio scan <path>        Check a folder, an unpacked extension, or an archive (.zip .crx .apk .ipa .xpi)
   vaglio extensions         Check every browser extension installed on this computer
   vaglio domain <host>      Check a server from the outside: post-quantum key exchange, TLS, certificate
+  vaglio site <address>     Full passive check of a website: pages, headers, cookies, keys in public code,
+                            vulnerable libraries, email records, subdomains, TLS and post-quantum
+  vaglio serve              Start the web version (http://localhost:8080, or the PORT variable)
 
 Options
   --json                    Machine-readable output
@@ -22,20 +25,24 @@ Options
                             and do not soften findings in test folders. Archives are always untrusted.
   --include-deps            (scan) Also read node_modules and similar folders
   --dir <folder>            (extensions) Look in this folder instead of the browser profiles
+  --pages <n>               (site) Pages to read, default 20
+  --port <n>                (serve) Port to listen on
   --no-color                Plain text
   -h, --help   -v, --version
 
 What leaves your machine
   scan and extensions: nothing. They read files and make no network connections.
   domain: a few TLS handshakes to the host you name. No data is sent to it, and nothing to anyone else.
+  site: the requests a visitor's browser would make to that site, plus DNS lookups (dns.google),
+        certificate logs (crt.sh) and library versions (osv.dev). Nothing else is sent anywhere.
 `;
 
 function parseArgs(argv) {
   const args = { _: [], flags: {} };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === '--fail-on' || a === '--dir') args.flags[a.slice(2)] = argv[++i];
-    else if (a.startsWith('--fail-on=') || a.startsWith('--dir=')) {
+    if (a === '--fail-on' || a === '--dir' || a === '--pages' || a === '--port') args.flags[a.slice(2)] = argv[++i];
+    else if (/^--(fail-on|dir|pages|port)=/.test(a)) {
       const [k, ...v] = a.slice(2).split('=');
       args.flags[k] = v.join('=');
     } else if (a === '-h') args.flags.help = true;
@@ -90,6 +97,43 @@ async function main(argv, io = { out: (s) => process.stdout.write(`${s}\n`), err
       io.out(f.json ? JSON.stringify(r, null, 2) : renderDomain(r, view));
       if (!r.reachable) return 2;
       return failOn && worstAtOrAbove(r.findings, failOn) ? 1 : 0;
+    }
+    if (cmd === 'site') {
+      if (!args._[1]) {
+        io.err('Usage: vaglio site <address>');
+        return 2;
+      }
+      const { scanSite, ScanError } = require('./web/site');
+      const pages = f.pages !== undefined ? Number(f.pages) : 20;
+      if (!Number.isInteger(pages) || pages < 1 || pages > 200) {
+        io.err('--pages needs a number from 1 to 200');
+        return 2;
+      }
+      const quiet = f.json || !process.stderr.isTTY;
+      let r;
+      try {
+        r = await scanSite(args._[1], {
+          maxPages: pages,
+          onProgress: (e) => {
+            if (!quiet && e.state !== 'start') process.stderr.write(`  ${e.state === 'done' ? '✓' : '–'} ${e.step}${e.note ? ` (${e.note})` : ''}\n`);
+          },
+        });
+      } catch (e) {
+        if (e instanceof ScanError) {
+          io.err(`vaglio: ${e.message}`);
+          return 2;
+        }
+        throw e;
+      }
+      io.out(f.json ? JSON.stringify(r, null, 2) : renderSite(r, view));
+      return failOn && worstAtOrAbove(r.findings, failOn) ? 1 : 0;
+    }
+    if (cmd === 'serve') {
+      const { startServer } = require('./web/server');
+      const port = f.port !== undefined ? Number(f.port) : undefined;
+      const { port: actual } = await startServer({ port });
+      io.out(`vaglio web is running on http://localhost:${actual}`);
+      return new Promise(() => {});
     }
     if (cmd === 'extensions') {
       const r = scanInstalled({ dir: typeof f.dir === 'string' ? f.dir : undefined });

@@ -170,4 +170,48 @@ function renderExtensions(r, opts = {}) {
   return out.join('\n');
 }
 
-module.exports = { renderScan, renderDomain, renderExtensions };
+function renderSite(r, opts = {}) {
+  const p = palette(opts.color);
+  const out = [];
+  out.push(p.bold(`vaglio · ${r.host}`));
+  out.push(p.dim(`${r.pages.length} page${r.pages.length === 1 ? '' : 's'} read in ${(r.ms / 1000).toFixed(1)}s${r.platform.hosting ? ` · runs on ${r.platform.hosting}` : ''}${r.platform.apps.length ? ` · ${r.platform.apps.join(', ')}` : ''}`));
+  out.push('', `Grade ${gradeLabel(p, r.grade)}  ${r.score}/100  ${countsLine(r.counts)}`);
+  out.push('', r.summary.text);
+  const toFix = r.findings.filter((f) => f.severity !== 'info');
+  if (toFix.length) {
+    out.push('', p.bold('── Fix these first '.padEnd(64, '─')));
+    toFix.forEach((f, i) => {
+      out.push(`  ${String(i + 1).padStart(2)}. ${sevLabel(p, f.severity)} ${p.bold(f.title)}${f.points ? p.dim(`  +${f.points}`) : ''}`);
+      if (f.scope) out.push(`               ${p.dim(`on ${f.scope}`)}`);
+      else if (f.affected.length) out.push(`               ${p.blue(f.affected.slice(0, 3).join(', '))}${f.affectedTotal > 3 ? p.dim(` and ${f.affectedTotal - 3} more`) : ''}`);
+      if (opts.all && f.detail) out.push(`               ${f.detail}`);
+      if (f.fix) out.push(`               ${p.green('→')} ${f.fix}`);
+      if (opts.all) for (const e of f.evidence.slice(0, 3)) out.push(`               ${p.dim(e.text)}`);
+    });
+  }
+  const notes = r.findings.filter((f) => f.severity === 'info');
+  if (notes.length) {
+    out.push('', p.bold('── Worth knowing '.padEnd(64, '─')));
+    for (const f of notes) out.push(`  ${sevLabel(p, 'info')} ${f.title}`);
+  }
+  if (r.fixPlan.headers) {
+    const fmt = r.fixPlan.headers.formats[0];
+    out.push('', p.bold(`── Header fixes for ${fmt.label} `.padEnd(64, '─')), p.dim(`  Add to: ${fmt.file}`), '');
+    out.push(...fmt.code.split('\n').map((l) => `    ${l}`));
+    if (r.fixPlan.headers.note) out.push('', p.dim(`  ${r.fixPlan.headers.note}`));
+  }
+  for (const [k, rec] of Object.entries(r.fixPlan.dns || {})) {
+    out.push('', p.bold(`── DNS: ${k.toUpperCase()} `.padEnd(64, '─')), `    ${rec.record}`, `    ${rec.value}`, p.dim(`  ${rec.note}`));
+  }
+  const t = r.tls;
+  if (t) {
+    out.push('', p.bold('── Connection '.padEnd(64, '─')));
+    out.push(`  Post-quantum key exchange  ${!t.postQuantum.tested ? p.dim('not tested') : t.postQuantum.hybridKeyExchange ? p.green(`yes  ${t.postQuantum.groups.join(', ')}`) : p.yellow('no')}`);
+    out.push(`  TLS 1.3                    ${t.protocols.tls13 ? p.green('yes') : p.yellow('no')}`);
+    out.push(`  TLS 1.0 / 1.1              ${t.protocols.legacy ? p.yellow(`accepted (${t.protocols.legacy})`) : 'refused'}`);
+  }
+  out.push('', p.dim('Passive scan: only what any visitor receives was read. Nothing was submitted or attacked.'));
+  return out.join('\n');
+}
+
+module.exports = { renderScan, renderDomain, renderExtensions, renderSite };

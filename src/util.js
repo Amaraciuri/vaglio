@@ -70,7 +70,7 @@ function makeFile(f) {
 
 const maskSecret = (s) => `${s.slice(0, 4)}…[redacted, ${s.length} chars]`;
 
-const DOC_FILE = /\.(md|mdx|rst|adoc|d\.ts)$/i;
+const DOC_FILE = /\.(md|mdx|rst|adoc|txt|d\.ts)$|(^|\/)(LICEN[CS]E|COPYING|NOTICE|AUTHORS)[^/]*$/i;
 const HASH_COMMENT_FILE = /\.(py|rb|sh|bash|zsh|ya?ml|toml|ini|cfg|conf|env|properties|pl|r)$|(^|\/)\.env[\w.]*$|(^|\/)Dockerfile$/i;
 
 // True when the position sits in documentation or in a comment line: places where example

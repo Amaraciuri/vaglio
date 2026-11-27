@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>vaglio · website security check</title>
+  <meta name="description" content="Free, passive security check for any website: HTTPS, headers, cookies, exposed keys, vulnerable libraries, email records and post-quantum readiness.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="/" aria-label="vaglio home">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13.5" fill="none" stroke="currentColor" stroke-width="3"/><circle cx="16" cy="16" r="2.6" fill="currentColor"/><circle cx="16" cy="9" r="2.2" fill="currentColor"/><circle cx="16" cy="23" r="2.2" fill="currentColor"/><circle cx="9" cy="16" r="2.2" fill="currentColor"/><circle cx="23" cy="16" r="2.2" fill="currentColor"/></svg>
+      <span>vaglio</span>
+    </a>
+    <a class="top-link" href="https://github.com/Amaraciuri/vaglio" rel="noopener">Source code</a>
+  </header>
+
+  <main id="main">
+    <section class="intro" id="intro">
+      <div class="intro-text">
+        <h1>See what your website lets through.</h1>
+        <p class="lede">vaglio reads your site the way any visitor’s browser does, runs 27 checks on it, and tells you what to fix first. Free, nothing to install.</p>
+        <form class="scan-form" id="scan-form" novalidate>
+          <label for="target" class="visually-hidden">Website address</label>
+          <input id="target" name="url" type="text" inputmode="url" autocomplete="url" spellcheck="false" placeholder="yourwebsite.com" required>
+          <button type="submit" id="scan-button">Scan site</button>
+        </form>
+        <p class="form-note" id="form-note">Passive only: nothing is submitted, guessed or attacked. Each report gets its own link, seen only by people you share it with.</p>
+      </div>
+      <div class="intro-sieve" id="intro-sieve" aria-hidden="true"></div>
+    </section>
+
+    <section class="covers" id="covers" aria-labelledby="covers-title">
+      <h2 id="covers-title">What the 27 checks cover</h2>
+      <dl class="covers-list">
+        <div><dt>Connection</dt><dd>HTTPS and redirects, the certificate, TLS versions, and whether your server already offers post-quantum key exchange.</dd></div>
+        <div><dt>Headers and cookies</dt><dd>The browser protections your pages switch on, and whether login cookies can leak.</dd></div>
+        <div><dt>Code your pages load</dt><dd>Database and payment keys left in public JavaScript, and libraries with published vulnerabilities.</dd></div>
+        <div><dt>Domain and email</dt><dd>SPF and DMARC against forged email, DNSSEC, CAA, and subdomains pointing at names nobody owns.</dd></div>
+      </dl>
+    </section>
+
+    <section class="progress" id="progress" hidden aria-live="polite">
+      <div class="progress-sieve" id="progress-sieve" aria-hidden="true"></div>
+      <div>
+        <h2 id="progress-title">Scanning</h2>
+        <ol class="steps" id="steps"></ol>
+        <p class="progress-note" id="progress-note"></p>
+      </div>
+    </section>
+
+    <section class="error" id="error" hidden role="alert">
+      <h2>The scan did not finish</h2>
+      <p id="error-message"></p>
+    </section>
+
+    <article class="report" id="report" hidden></article>
+  </main>
+
+  <footer class="foot">
+    <p>vaglio is free and open source. It checks what is visible from outside, so a good grade is a good start, not a guarantee.</p>
+  </footer>
+</body>
+</html>
