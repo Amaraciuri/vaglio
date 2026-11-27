@@ -1,0 +1,64 @@
+# Who protects their visitors with post-quantum key exchange today?
+# One line per site: category | name | domain. The domain is checked first, then www. if it does not answer.
+
+Exchanges | Binance | binance.com
+Exchanges | Coinbase | coinbase.com
+Exchanges | Kraken | kraken.com
+Exchanges | OKX | okx.com
+Exchanges | Bybit | bybit.com
+Exchanges | Bitget | bitget.com
+Exchanges | KuCoin | kucoin.com
+Exchanges | Gate | gate.io
+Exchanges | MEXC | mexc.com
+Exchanges | HTX | htx.com
+Exchanges | Crypto.com | crypto.com
+Exchanges | Gemini | gemini.com
+Exchanges | Bitstamp | bitstamp.net
+Exchanges | Bitfinex | bitfinex.com
+Exchanges | Bitpanda | bitpanda.com
+Exchanges | Upbit | upbit.com
+Exchanges | Bithumb | bithumb.com
+
+Wallets and DeFi | MetaMask | metamask.io
+Wallets and DeFi | Phantom | phantom.com
+Wallets and DeFi | Trust Wallet | trustwallet.com
+Wallets and DeFi | Ledger | ledger.com
+Wallets and DeFi | Trezor | trezor.io
+Wallets and DeFi | Exodus | exodus.com
+Wallets and DeFi | Rabby | rabby.io
+Wallets and DeFi | Safe | app.safe.global
+Wallets and DeFi | Uniswap | app.uniswap.org
+Wallets and DeFi | Aave | app.aave.com
+Wallets and DeFi | OpenSea | opensea.io
+Wallets and DeFi | Etherscan | etherscan.io
+Wallets and DeFi | Blockchain.com | blockchain.com
+
+Payments and fintech | Stripe | stripe.com
+Payments and fintech | PayPal | paypal.com
+Payments and fintech | Wise | wise.com
+Payments and fintech | Revolut | revolut.com
+Payments and fintech | N26 | n26.com
+Payments and fintech | Monzo | monzo.com
+Payments and fintech | Klarna | klarna.com
+Payments and fintech | Adyen | adyen.com
+Payments and fintech | Visa | visa.com
+Payments and fintech | Mastercard | mastercard.com
+Payments and fintech | Satispay | satispay.com
+Payments and fintech | Nexi | nexi.it
+
+Banks | JPMorgan Chase | chase.com
+Banks | Bank of America | bankofamerica.com
+Banks | HSBC | hsbc.com
+Banks | Barclays | barclays.co.uk
+Banks | BNP Paribas | group.bnpparibas
+Banks | Santander | santander.com
+Banks | ING | ing.com
+Banks | Deutsche Bank | deutsche-bank.de
+Banks | UBS | ubs.com
+Banks | Intesa Sanpaolo | intesasanpaolo.com
+Banks | UniCredit | unicredit.it
+Banks | Emirates NBD | emiratesnbd.com
+Banks | First Abu Dhabi Bank | bankfab.com
+Banks | Mashreq | mashreq.com
+Banks | Standard Bank | standardbank.co.za
+Banks | Capitec | capitecbank.co.za

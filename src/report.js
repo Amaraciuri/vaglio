@@ -214,4 +214,26 @@ function renderSite(r, opts = {}) {
   return out.join('\n');
 }
 
-module.exports = { renderScan, renderDomain, renderExtensions, renderSite };
+function renderBoard(b, opts = {}) {
+  const p = palette(opts.color);
+  const { summarize } = require('./board');
+  const sum = summarize(b);
+  const out = [p.bold(`vaglio · ${b.title}`), p.dim(`Measured ${b.measuredAt.replace('T', ' ').slice(0, 16)} UTC with ${b.measuredWith}`)];
+  out.push('', `${sum.pq} of ${sum.reachable} sites offer post-quantum key exchange. ${sum.legacy} still accept TLS 1.0 or 1.1.`);
+  for (const cat of sum.categories) {
+    out.push('', p.bold(`── ${cat.category} (${cat.pq}/${cat.reachable}) `.padEnd(64, '─')));
+    const rows = b.entries.filter((e) => e.category === cat.category).sort((x, y) => (y.pq ? 1 : 0) - (x.pq ? 1 : 0) || x.name.localeCompare(y.name));
+    for (const e of rows) {
+      if (!e.reachable) {
+        out.push(`  ${p.dim('?  ')} ${e.name.padEnd(22)} ${p.dim(`${e.host}: not reachable (${e.error})`)}`);
+        continue;
+      }
+      const mark = e.pq === null ? p.dim('—  ') : e.pq ? p.green('PQ ') : p.yellow('no ');
+      const extra = [e.tls13 ? null : 'no TLS 1.3', e.legacy ? `accepts ${e.legacy}` : null, e.trusted ? null : 'certificate not trusted'].filter(Boolean).join(', ');
+      out.push(`  ${mark} ${e.name.padEnd(22)} ${p.dim(e.host)}${extra ? `  ${p.yellow(extra)}` : ''}`);
+    }
+  }
+  return out.join('\n');
+}
+
+module.exports = { renderScan, renderDomain, renderExtensions, renderSite, renderBoard };

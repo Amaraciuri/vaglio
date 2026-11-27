@@ -241,7 +241,7 @@ test('web service: scan, share link, cache, limits, own security headers', { ski
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vg-data-'));
   const { server, app, port } = await startServer({
     port: 0, host: '127.0.0.1', dataDir, log: () => {},
-    env: { VAGLIO_RATE_LIMIT: '2' },
+    env: { VAGLIO_RATE_LIMIT: '2', VAGLIO_BOARD_REFRESH_HOURS: '0' },
     scanOptions: { policy: LOCAL, ca: site.cert, httpPort: site.httpPort, resolver: F.mockResolver(), fetchJson: F.mockFetchJson(), skipSubdomains: true },
   });
   t.after(() => {

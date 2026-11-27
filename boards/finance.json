@@ -1,0 +1,1319 @@
+{
+ "tool": "vaglio",
+ "version": "0.2.0",
+ "kind": "board",
+ "schema": 1,
+ "title": "Post-quantum readiness in finance and crypto",
+ "measuredAt": "2026-11-27T20:21:10.667Z",
+ "ms": 27863,
+ "measuredWith": "Node.js 22.23.5, OpenSSL 3.5.9",
+ "pqTestable": true,
+ "entries": [
+  {
+   "category": "Exchanges",
+   "name": "Binance",
+   "domain": "binance.com",
+   "host": "binance.com",
+   "reachable": true,
+   "trusted": true,
+   "pq": true,
+   "groups": [
+    "X25519MLKEM768",
+    "SecP256r1MLKEM768",
+    "SecP384r1MLKEM1024"
+   ],
+   "dropped": false,
+   "tls13": true,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "rsa",
+    "keySize": 2048,
+    "curve": null,
+    "issuer": "DigiCert Inc",
+    "validTo": "2027-01-09"
+   }
+  },
+  {
+   "category": "Exchanges",
+   "name": "Coinbase",
+   "domain": "coinbase.com",
+   "host": "coinbase.com",
+   "reachable": true,
+   "trusted": true,
+   "pq": true,
+   "groups": [
+    "X25519MLKEM768"
+   ],
+   "dropped": false,
+   "tls13": true,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "ec",
+    "keySize": null,
+    "curve": "prime256v1",
+    "issuer": "Google Trust Services",
+    "validTo": "2027-02-17"
+   }
+  },
+  {
+   "category": "Exchanges",
+   "name": "Kraken",
+   "domain": "kraken.com",
+   "host": "kraken.com",
+   "reachable": true,
+   "trusted": true,
+   "pq": true,
+   "groups": [
+    "X25519MLKEM768"
+   ],
+   "dropped": false,
+   "tls13": true,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "ec",
+    "keySize": null,
+    "curve": "prime256v1",
+    "issuer": "Google Trust Services",
+    "validTo": "2027-01-26"
+   }
+  },
+  {
+   "category": "Exchanges",
+   "name": "OKX",
+   "domain": "okx.com",
+   "host": "okx.com",
+   "reachable": true,
+   "trusted": true,
+   "pq": false,
+   "groups": [],
+   "dropped": true,
+   "tls13": true,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "rsa",
+    "keySize": 2048,
+    "curve": null,
+    "issuer": "DigiCert Inc",
+    "validTo": "2027-04-28"
+   }
+  },
+  {
+   "category": "Exchanges",
+   "name": "Bybit",
+   "domain": "bybit.com",
+   "host": "bybit.com",
+   "reachable": true,
+   "trusted": true,
+   "pq": true,
+   "groups": [
+    "X25519MLKEM768",
+    "SecP256r1MLKEM768"
+   ],
+   "dropped": false,
+   "tls13": true,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "rsa",
+    "keySize": 2048,
+    "curve": null,
+    "issuer": "Amazon",
+    "validTo": "2027-02-24"
+   }
+  },
+  {
+   "category": "Exchanges",
+   "name": "Bitget",
+   "domain": "bitget.com",
+   "host": "www.bitget.com",
+   "reachable": false,
+   "error": "ECONNRESET"
+  },
+  {
+   "category": "Exchanges",
+   "name": "KuCoin",
+   "domain": "kucoin.com",
+   "host": "kucoin.com",
+   "reachable": true,
+   "trusted": true,
+   "pq": true,
+   "groups": [
+    "X25519MLKEM768",
+    "SecP256r1MLKEM768"
+   ],
+   "dropped": false,
+   "tls13": true,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "rsa",
+    "keySize": 2048,
+    "curve": null,
+    "issuer": "Amazon",
+    "validTo": "2027-06-09"
+   }
+  },
+  {
+   "category": "Exchanges",
+   "name": "Gate",
+   "domain": "gate.io",
+   "host": "gate.io",
+   "reachable": true,
+   "trusted": true,
+   "pq": false,
+   "groups": [],
+   "dropped": true,
+   "tls13": false,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "rsa",
+    "keySize": 2048,
+    "curve": null,
+    "issuer": "Amazon",
+    "validTo": "2027-03-21"
+   }
+  },
+  {
+   "category": "Exchanges",
+   "name": "MEXC",
+   "domain": "mexc.com",
+   "host": "mexc.com",
+   "reachable": true,
+   "trusted": true,
+   "pq": false,
+   "groups": [],
+   "dropped": true,
+   "tls13": true,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "rsa",
+    "keySize": 2048,
+    "curve": null,
+    "issuer": "DigiCert Inc",
+    "validTo": "2027-02-27"
+   }
+  },
+  {
+   "category": "Exchanges",
+   "name": "HTX",
+   "domain": "htx.com",
+   "host": "htx.com",
+   "reachable": true,
+   "trusted": true,
+   "pq": true,
+   "groups": [
+    "X25519MLKEM768"
+   ],
+   "dropped": false,
+   "tls13": true,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "rsa",
+    "keySize": 2048,
+    "curve": null,
+    "issuer": "Let's Encrypt",
+    "validTo": "2027-01-06"
+   }
+  },
+  {
+   "category": "Exchanges",
+   "name": "Crypto.com",
+   "domain": "crypto.com",
+   "host": "crypto.com",
+   "reachable": true,
+   "trusted": true,
+   "pq": true,
+   "groups": [
+    "X25519MLKEM768"
+   ],
+   "dropped": false,
+   "tls13": true,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "ec",
+    "keySize": null,
+    "curve": "prime256v1",
+    "issuer": "Google Trust Services",
+    "validTo": "2027-02-21"
+   }
+  },
+  {
+   "category": "Exchanges",
+   "name": "Gemini",
+   "domain": "gemini.com",
+   "host": "gemini.com",
+   "reachable": true,
+   "trusted": true,
+   "pq": true,
+   "groups": [
+    "X25519MLKEM768",
+    "SecP256r1MLKEM768"
+   ],
+   "dropped": false,
+   "tls13": true,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "rsa",
+    "keySize": 2048,
+    "curve": null,
+    "issuer": "Amazon",
+    "validTo": "2027-02-27"
+   }
+  },
+  {
+   "category": "Exchanges",
+   "name": "Bitstamp",
+   "domain": "bitstamp.net",
+   "host": "bitstamp.net",
+   "reachable": true,
+   "trusted": true,
+   "pq": true,
+   "groups": [
+    "X25519MLKEM768"
+   ],
+   "dropped": false,
+   "tls13": true,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "rsa",
+    "keySize": 2048,
+    "curve": null,
+    "issuer": "DigiCert Ireland Limited",
+    "validTo": "2027-03-28"
+   }
+  },
+  {
+   "category": "Exchanges",
+   "name": "Bitfinex",
+   "domain": "bitfinex.com",
+   "host": "bitfinex.com",
+   "reachable": true,
+   "trusted": true,
+   "pq": true,
+   "groups": [
+    "X25519MLKEM768"
+   ],
+   "dropped": false,
+   "tls13": true,
+   "tls12": true,
+   "legacy": "TLSv1.1",
+   "cert": {
+    "keyType": "ec",
+    "keySize": null,
+    "curve": "prime256v1",
+    "issuer": "Google Trust Services",
+    "validTo": "2027-02-07"
+   }
+  },
+  {
+   "category": "Exchanges",
+   "name": "Bitpanda",
+   "domain": "bitpanda.com",
+   "host": "bitpanda.com",
+   "reachable": true,
+   "trusted": true,
+   "pq": true,
+   "groups": [
+    "X25519MLKEM768"
+   ],
+   "dropped": false,
+   "tls13": true,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "ec",
+    "keySize": null,
+    "curve": "prime256v1",
+    "issuer": "Google Trust Services",
+    "validTo": "2027-02-05"
+   }
+  },
+  {
+   "category": "Exchanges",
+   "name": "Upbit",
+   "domain": "upbit.com",
+   "host": "upbit.com",
+   "reachable": true,
+   "trusted": true,
+   "pq": true,
+   "groups": [
+    "X25519MLKEM768",
+    "SecP256r1MLKEM768"
+   ],
+   "dropped": false,
+   "tls13": true,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "rsa",
+    "keySize": 2048,
+    "curve": null,
+    "issuer": "Sectigo Limited",
+    "validTo": "2027-05-27"
+   }
+  },
+  {
+   "category": "Exchanges",
+   "name": "Bithumb",
+   "domain": "bithumb.com",
+   "host": "bithumb.com",
+   "reachable": true,
+   "trusted": true,
+   "pq": true,
+   "groups": [
+    "X25519MLKEM768"
+   ],
+   "dropped": false,
+   "tls13": true,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "rsa",
+    "keySize": 2048,
+    "curve": null,
+    "issuer": "Sectigo Limited",
+    "validTo": "2027-03-25"
+   }
+  },
+  {
+   "category": "Wallets and DeFi",
+   "name": "MetaMask",
+   "domain": "metamask.io",
+   "host": "metamask.io",
+   "reachable": true,
+   "trusted": true,
+   "pq": true,
+   "groups": [
+    "X25519MLKEM768"
+   ],
+   "dropped": false,
+   "tls13": true,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "ec",
+    "keySize": null,
+    "curve": "prime256v1",
+    "issuer": "Google Trust Services",
+    "validTo": "2027-02-21"
+   }
+  },
+  {
+   "category": "Wallets and DeFi",
+   "name": "Phantom",
+   "domain": "phantom.com",
+   "host": "phantom.com",
+   "reachable": true,
+   "trusted": true,
+   "pq": true,
+   "groups": [
+    "X25519MLKEM768"
+   ],
+   "dropped": false,
+   "tls13": true,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "ec",
+    "keySize": null,
+    "curve": "prime256v1",
+    "issuer": "Google Trust Services",
+    "validTo": "2027-01-14"
+   }
+  },
+  {
+   "category": "Wallets and DeFi",
+   "name": "Trust Wallet",
+   "domain": "trustwallet.com",
+   "host": "trustwallet.com",
+   "reachable": true,
+   "trusted": true,
+   "pq": true,
+   "groups": [
+    "X25519MLKEM768"
+   ],
+   "dropped": false,
+   "tls13": true,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "ec",
+    "keySize": null,
+    "curve": "prime256v1",
+    "issuer": "Google Trust Services",
+    "validTo": "2027-02-06"
+   }
+  },
+  {
+   "category": "Wallets and DeFi",
+   "name": "Ledger",
+   "domain": "ledger.com",
+   "host": "ledger.com",
+   "reachable": true,
+   "trusted": true,
+   "pq": true,
+   "groups": [
+    "X25519MLKEM768"
+   ],
+   "dropped": false,
+   "tls13": true,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "ec",
+    "keySize": null,
+    "curve": "prime256v1",
+    "issuer": "Google Trust Services",
+    "validTo": "2027-02-04"
+   }
+  },
+  {
+   "category": "Wallets and DeFi",
+   "name": "Trezor",
+   "domain": "trezor.io",
+   "host": "trezor.io",
+   "reachable": true,
+   "trusted": true,
+   "pq": true,
+   "groups": [
+    "X25519MLKEM768"
+   ],
+   "dropped": false,
+   "tls13": true,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "ec",
+    "keySize": null,
+    "curve": "prime256v1",
+    "issuer": "Let's Encrypt",
+    "validTo": "2027-01-25"
+   }
+  },
+  {
+   "category": "Wallets and DeFi",
+   "name": "Exodus",
+   "domain": "exodus.com",
+   "host": "exodus.com",
+   "reachable": true,
+   "trusted": true,
+   "pq": true,
+   "groups": [
+    "X25519MLKEM768"
+   ],
+   "dropped": false,
+   "tls13": true,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "ec",
+    "keySize": null,
+    "curve": "prime256v1",
+    "issuer": "Google Trust Services",
+    "validTo": "2027-02-09"
+   }
+  },
+  {
+   "category": "Wallets and DeFi",
+   "name": "Rabby",
+   "domain": "rabby.io",
+   "host": "rabby.io",
+   "reachable": true,
+   "trusted": true,
+   "pq": true,
+   "groups": [
+    "X25519MLKEM768",
+    "SecP256r1MLKEM768"
+   ],
+   "dropped": false,
+   "tls13": true,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "rsa",
+    "keySize": 2048,
+    "curve": null,
+    "issuer": "Amazon",
+    "validTo": "2027-03-10"
+   }
+  },
+  {
+   "category": "Wallets and DeFi",
+   "name": "Safe",
+   "domain": "app.safe.global",
+   "host": "app.safe.global",
+   "reachable": true,
+   "trusted": true,
+   "pq": true,
+   "groups": [
+    "X25519MLKEM768",
+    "SecP256r1MLKEM768"
+   ],
+   "dropped": false,
+   "tls13": true,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "rsa",
+    "keySize": 2048,
+    "curve": null,
+    "issuer": "Amazon",
+    "validTo": "2027-05-27"
+   }
+  },
+  {
+   "category": "Wallets and DeFi",
+   "name": "Uniswap",
+   "domain": "app.uniswap.org",
+   "host": "app.uniswap.org",
+   "reachable": true,
+   "trusted": true,
+   "pq": true,
+   "groups": [
+    "X25519MLKEM768",
+    "SecP256r1MLKEM768"
+   ],
+   "dropped": false,
+   "tls13": true,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "rsa",
+    "keySize": 2048,
+    "curve": null,
+    "issuer": "Amazon",
+    "validTo": "2027-03-10"
+   }
+  },
+  {
+   "category": "Wallets and DeFi",
+   "name": "Aave",
+   "domain": "app.aave.com",
+   "host": "app.aave.com",
+   "reachable": true,
+   "trusted": true,
+   "pq": true,
+   "groups": [
+    "X25519MLKEM768"
+   ],
+   "dropped": false,
+   "tls13": true,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "ec",
+    "keySize": null,
+    "curve": "prime256v1",
+    "issuer": "Google Trust Services",
+    "validTo": "2027-01-29"
+   }
+  },
+  {
+   "category": "Wallets and DeFi",
+   "name": "OpenSea",
+   "domain": "opensea.io",
+   "host": "opensea.io",
+   "reachable": true,
+   "trusted": true,
+   "pq": true,
+   "groups": [
+    "X25519MLKEM768"
+   ],
+   "dropped": false,
+   "tls13": true,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "ec",
+    "keySize": null,
+    "curve": "prime256v1",
+    "issuer": "Google Trust Services",
+    "validTo": "2027-01-14"
+   }
+  },
+  {
+   "category": "Wallets and DeFi",
+   "name": "Etherscan",
+   "domain": "etherscan.io",
+   "host": "etherscan.io",
+   "reachable": true,
+   "trusted": true,
+   "pq": true,
+   "groups": [
+    "X25519MLKEM768"
+   ],
+   "dropped": false,
+   "tls13": true,
+   "tls12": true,
+   "legacy": "TLSv1.1",
+   "cert": {
+    "keyType": "ec",
+    "keySize": null,
+    "curve": "prime256v1",
+    "issuer": "Google Trust Services",
+    "validTo": "2027-01-16"
+   }
+  },
+  {
+   "category": "Wallets and DeFi",
+   "name": "Blockchain.com",
+   "domain": "blockchain.com",
+   "host": "blockchain.com",
+   "reachable": true,
+   "trusted": true,
+   "pq": true,
+   "groups": [
+    "X25519MLKEM768"
+   ],
+   "dropped": false,
+   "tls13": true,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "ec",
+    "keySize": null,
+    "curve": "prime256v1",
+    "issuer": "Google Trust Services",
+    "validTo": "2027-02-14"
+   }
+  },
+  {
+   "category": "Payments and fintech",
+   "name": "Stripe",
+   "domain": "stripe.com",
+   "host": "stripe.com",
+   "reachable": true,
+   "trusted": true,
+   "pq": false,
+   "groups": [],
+   "dropped": false,
+   "tls13": true,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "ec",
+    "keySize": null,
+    "curve": "prime256v1",
+    "issuer": "DigiCert\\",
+    "validTo": "2027-05-09"
+   }
+  },
+  {
+   "category": "Payments and fintech",
+   "name": "PayPal",
+   "domain": "paypal.com",
+   "host": "paypal.com",
+   "reachable": true,
+   "trusted": true,
+   "pq": true,
+   "groups": [
+    "X25519MLKEM768"
+   ],
+   "dropped": false,
+   "tls13": true,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "rsa",
+    "keySize": 2048,
+    "curve": null,
+    "issuer": "DigiCert Inc",
+    "validTo": "2027-04-10"
+   }
+  },
+  {
+   "category": "Payments and fintech",
+   "name": "Wise",
+   "domain": "wise.com",
+   "host": "wise.com",
+   "reachable": true,
+   "trusted": true,
+   "pq": true,
+   "groups": [
+    "X25519MLKEM768"
+   ],
+   "dropped": false,
+   "tls13": true,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "rsa",
+    "keySize": 2048,
+    "curve": null,
+    "issuer": "DigiCert Inc",
+    "validTo": "2027-05-14"
+   }
+  },
+  {
+   "category": "Payments and fintech",
+   "name": "Revolut",
+   "domain": "revolut.com",
+   "host": "revolut.com",
+   "reachable": true,
+   "trusted": true,
+   "pq": true,
+   "groups": [
+    "X25519MLKEM768"
+   ],
+   "dropped": false,
+   "tls13": true,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "ec",
+    "keySize": null,
+    "curve": "prime256v1",
+    "issuer": "Google Trust Services",
+    "validTo": "2027-02-10"
+   }
+  },
+  {
+   "category": "Payments and fintech",
+   "name": "N26",
+   "domain": "n26.com",
+   "host": "n26.com",
+   "reachable": true,
+   "trusted": true,
+   "pq": true,
+   "groups": [
+    "X25519MLKEM768",
+    "SecP256r1MLKEM768"
+   ],
+   "dropped": false,
+   "tls13": true,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "rsa",
+    "keySize": 2048,
+    "curve": null,
+    "issuer": "Amazon",
+    "validTo": "2027-02-25"
+   }
+  },
+  {
+   "category": "Payments and fintech",
+   "name": "Monzo",
+   "domain": "monzo.com",
+   "host": "monzo.com",
+   "reachable": true,
+   "trusted": true,
+   "pq": true,
+   "groups": [
+    "X25519MLKEM768",
+    "SecP256r1MLKEM768"
+   ],
+   "dropped": false,
+   "tls13": true,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "rsa",
+    "keySize": 2048,
+    "curve": null,
+    "issuer": "Amazon",
+    "validTo": "2027-02-27"
+   }
+  },
+  {
+   "category": "Payments and fintech",
+   "name": "Klarna",
+   "domain": "klarna.com",
+   "host": "klarna.com",
+   "reachable": true,
+   "trusted": true,
+   "pq": true,
+   "groups": [
+    "X25519MLKEM768",
+    "SecP256r1MLKEM768"
+   ],
+   "dropped": false,
+   "tls13": true,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "rsa",
+    "keySize": 2048,
+    "curve": null,
+    "issuer": "Amazon",
+    "validTo": "2027-03-26"
+   }
+  },
+  {
+   "category": "Payments and fintech",
+   "name": "Adyen",
+   "domain": "adyen.com",
+   "host": "adyen.com",
+   "reachable": true,
+   "trusted": true,
+   "pq": false,
+   "groups": [],
+   "dropped": false,
+   "tls13": true,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "ec",
+    "keySize": null,
+    "curve": "prime256v1",
+    "issuer": "Let's Encrypt",
+    "validTo": "2027-02-10"
+   }
+  },
+  {
+   "category": "Payments and fintech",
+   "name": "Visa",
+   "domain": "visa.com",
+   "host": "visa.com",
+   "reachable": true,
+   "trusted": true,
+   "pq": true,
+   "groups": [
+    "X25519MLKEM768"
+   ],
+   "dropped": false,
+   "tls13": true,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "ec",
+    "keySize": null,
+    "curve": "prime256v1",
+    "issuer": "SSL Corporation",
+    "validTo": "2027-04-06"
+   }
+  },
+  {
+   "category": "Payments and fintech",
+   "name": "Mastercard",
+   "domain": "mastercard.com",
+   "host": "mastercard.com",
+   "reachable": true,
+   "trusted": true,
+   "pq": false,
+   "groups": [],
+   "dropped": false,
+   "tls13": false,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "rsa",
+    "keySize": 2048,
+    "curve": null,
+    "issuer": "DigiCert Inc",
+    "validTo": "2027-03-26"
+   }
+  },
+  {
+   "category": "Payments and fintech",
+   "name": "Satispay",
+   "domain": "satispay.com",
+   "host": "satispay.com",
+   "reachable": true,
+   "trusted": true,
+   "pq": true,
+   "groups": [
+    "X25519MLKEM768",
+    "SecP256r1MLKEM768"
+   ],
+   "dropped": false,
+   "tls13": true,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "rsa",
+    "keySize": 2048,
+    "curve": null,
+    "issuer": "Amazon",
+    "validTo": "2027-02-09"
+   }
+  },
+  {
+   "category": "Payments and fintech",
+   "name": "Nexi",
+   "domain": "nexi.it",
+   "host": "nexi.it",
+   "reachable": true,
+   "trusted": true,
+   "pq": false,
+   "groups": [],
+   "dropped": false,
+   "tls13": false,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "rsa",
+    "keySize": 2048,
+    "curve": null,
+    "issuer": "GlobalSign nv-sa",
+    "validTo": "2027-01-31"
+   }
+  },
+  {
+   "category": "Banks",
+   "name": "JPMorgan Chase",
+   "domain": "chase.com",
+   "host": "chase.com",
+   "reachable": true,
+   "trusted": true,
+   "pq": false,
+   "groups": [],
+   "dropped": false,
+   "tls13": true,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "rsa",
+    "keySize": 2048,
+    "curve": null,
+    "issuer": "DigiCert Inc",
+    "validTo": "2027-03-25"
+   }
+  },
+  {
+   "category": "Banks",
+   "name": "Bank of America",
+   "domain": "bankofamerica.com",
+   "host": "bankofamerica.com",
+   "reachable": true,
+   "trusted": true,
+   "pq": true,
+   "groups": [
+    "X25519MLKEM768",
+    "SecP256r1MLKEM768"
+   ],
+   "dropped": false,
+   "tls13": true,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "rsa",
+    "keySize": 2048,
+    "curve": null,
+    "issuer": "DigiCert Inc",
+    "validTo": "2027-02-10"
+   }
+  },
+  {
+   "category": "Banks",
+   "name": "HSBC",
+   "domain": "hsbc.com",
+   "host": "hsbc.com",
+   "reachable": true,
+   "trusted": true,
+   "pq": false,
+   "groups": [],
+   "dropped": false,
+   "tls13": false,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "rsa",
+    "keySize": 2048,
+    "curve": null,
+    "issuer": "DigiCert Inc",
+    "validTo": "2027-02-08"
+   }
+  },
+  {
+   "category": "Banks",
+   "name": "Barclays",
+   "domain": "barclays.co.uk",
+   "host": "barclays.co.uk",
+   "reachable": true,
+   "trusted": true,
+   "pq": true,
+   "groups": [
+    "X25519MLKEM768"
+   ],
+   "dropped": false,
+   "tls13": true,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "rsa",
+    "keySize": 2048,
+    "curve": null,
+    "issuer": "DigiCert Inc",
+    "validTo": "2027-04-29"
+   }
+  },
+  {
+   "category": "Banks",
+   "name": "BNP Paribas",
+   "domain": "group.bnpparibas",
+   "host": "group.bnpparibas",
+   "reachable": true,
+   "trusted": true,
+   "pq": true,
+   "groups": [
+    "X25519MLKEM768"
+   ],
+   "dropped": false,
+   "tls13": true,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "ec",
+    "keySize": null,
+    "curve": "prime256v1",
+    "issuer": "DigiCert Inc",
+    "validTo": "2027-03-27"
+   }
+  },
+  {
+   "category": "Banks",
+   "name": "Santander",
+   "domain": "santander.com",
+   "host": "santander.com",
+   "reachable": true,
+   "trusted": true,
+   "pq": true,
+   "groups": [
+    "X25519MLKEM768"
+   ],
+   "dropped": false,
+   "tls13": true,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "rsa",
+    "keySize": 2048,
+    "curve": null,
+    "issuer": "GlobalSign nv-sa",
+    "validTo": "2027-02-11"
+   }
+  },
+  {
+   "category": "Banks",
+   "name": "ING",
+   "domain": "ing.com",
+   "host": "ing.com",
+   "reachable": true,
+   "trusted": true,
+   "pq": true,
+   "groups": [
+    "X25519MLKEM768"
+   ],
+   "dropped": false,
+   "tls13": true,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "rsa",
+    "keySize": 2048,
+    "curve": null,
+    "issuer": "IdenTrust",
+    "validTo": "2027-02-03"
+   }
+  },
+  {
+   "category": "Banks",
+   "name": "Deutsche Bank",
+   "domain": "deutsche-bank.de",
+   "host": "deutsche-bank.de",
+   "reachable": true,
+   "trusted": true,
+   "pq": false,
+   "groups": [],
+   "dropped": false,
+   "tls13": false,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "rsa",
+    "keySize": 2048,
+    "curve": null,
+    "issuer": "DigiCert Inc",
+    "validTo": "2027-02-01"
+   }
+  },
+  {
+   "category": "Banks",
+   "name": "UBS",
+   "domain": "ubs.com",
+   "host": "ubs.com",
+   "reachable": true,
+   "trusted": true,
+   "pq": false,
+   "groups": [],
+   "dropped": false,
+   "tls13": true,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "rsa",
+    "keySize": 2048,
+    "curve": null,
+    "issuer": "DigiCert Inc",
+    "validTo": "2027-03-17"
+   }
+  },
+  {
+   "category": "Banks",
+   "name": "Intesa Sanpaolo",
+   "domain": "intesasanpaolo.com",
+   "host": "intesasanpaolo.com",
+   "reachable": true,
+   "trusted": true,
+   "pq": true,
+   "groups": [
+    "X25519MLKEM768"
+   ],
+   "dropped": false,
+   "tls13": true,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "rsa",
+    "keySize": 2048,
+    "curve": null,
+    "issuer": "GlobalSign nv-sa",
+    "validTo": "2027-05-02"
+   }
+  },
+  {
+   "category": "Banks",
+   "name": "UniCredit",
+   "domain": "unicredit.it",
+   "host": "unicredit.it",
+   "reachable": true,
+   "trusted": true,
+   "pq": true,
+   "groups": [
+    "X25519MLKEM768"
+   ],
+   "dropped": false,
+   "tls13": true,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "rsa",
+    "keySize": 2048,
+    "curve": null,
+    "issuer": "Actalis S.p.A.",
+    "validTo": "2026-12-24"
+   }
+  },
+  {
+   "category": "Banks",
+   "name": "Emirates NBD",
+   "domain": "emiratesnbd.com",
+   "host": "emiratesnbd.com",
+   "reachable": true,
+   "trusted": true,
+   "pq": false,
+   "groups": [],
+   "dropped": false,
+   "tls13": false,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "rsa",
+    "keySize": 2048,
+    "curve": null,
+    "issuer": "DigiCert Inc",
+    "validTo": "2027-05-01"
+   }
+  },
+  {
+   "category": "Banks",
+   "name": "First Abu Dhabi Bank",
+   "domain": "bankfab.com",
+   "host": "bankfab.com",
+   "reachable": true,
+   "trusted": true,
+   "pq": false,
+   "groups": [],
+   "dropped": false,
+   "tls13": true,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "rsa",
+    "keySize": 4096,
+    "curve": null,
+    "issuer": "Entrust Limited",
+    "validTo": "2026-12-12"
+   }
+  },
+  {
+   "category": "Banks",
+   "name": "Mashreq",
+   "domain": "mashreq.com",
+   "host": "mashreq.com",
+   "reachable": true,
+   "trusted": true,
+   "pq": false,
+   "groups": [],
+   "dropped": false,
+   "tls13": false,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "rsa",
+    "keySize": 2048,
+    "curve": null,
+    "issuer": "DigiCert Inc",
+    "validTo": "2027-03-10"
+   }
+  },
+  {
+   "category": "Banks",
+   "name": "Standard Bank",
+   "domain": "standardbank.co.za",
+   "host": "standardbank.co.za",
+   "reachable": true,
+   "trusted": true,
+   "pq": true,
+   "groups": [
+    "X25519MLKEM768"
+   ],
+   "dropped": false,
+   "tls13": true,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "ec",
+    "keySize": null,
+    "curve": "prime256v1",
+    "issuer": "Let's Encrypt",
+    "validTo": "2027-01-06"
+   }
+  },
+  {
+   "category": "Banks",
+   "name": "Capitec",
+   "domain": "capitecbank.co.za",
+   "host": "capitecbank.co.za",
+   "reachable": true,
+   "trusted": true,
+   "pq": true,
+   "groups": [
+    "X25519MLKEM768"
+   ],
+   "dropped": false,
+   "tls13": true,
+   "tls12": true,
+   "legacy": false,
+   "cert": {
+    "keyType": "ec",
+    "keySize": null,
+    "curve": "prime256v1",
+    "issuer": "Google Trust Services",
+    "validTo": "2027-01-31"
+   }
+  }
+ ],
+ "measuredFrom": "Dubai, UAE"
+}

@@ -372,6 +372,61 @@
     window.scrollTo({ top: 0 });
   }
 
+  // ---------- post-quantum board ----------
+  async function renderBoard() {
+    const el = $('report');
+    el.replaceChildren(h('p', { class: 'muted' }, 'Loading measurements…'));
+    show('report');
+    let b;
+    try {
+      const res = await fetch('/api/board');
+      if (!res.ok) throw new Error();
+      b = await res.json();
+    } catch {
+      el.replaceChildren(h('p', {}, 'No measurements yet.'));
+      return;
+    }
+    const live = b.entries.filter((e) => e.reachable);
+    const pq = live.filter((e) => e.pq).length;
+    const cats = [...new Set(b.entries.map((e) => e.category))];
+    const when = fmtDate(b.measuredAt);
+    el.replaceChildren(
+      h('header', { class: 'board-head' },
+        h('h1', {}, 'Who already protects your connection against quantum computers?'),
+        h('p', { class: 'lede' }, `Banks, crypto exchanges, wallets and payment companies, checked from the outside the way any browser connects. Measured ${when}${b.measuredFrom ? ` from ${b.measuredFrom}` : ''}.`),
+        h('div', { class: 'board-figures' },
+          h('div', {}, h('strong', {}, `${pq} of ${live.length}`), h('span', {}, 'sites offer post-quantum key exchange')),
+          cats.map((c) => {
+            const l = live.filter((e) => e.category === c);
+            return h('div', {}, h('strong', {}, `${l.filter((e) => e.pq).length}/${l.length}`), h('span', {}, c));
+          }))),
+      ...cats.map((c) => {
+        const rows = b.entries.filter((e) => e.category === c).sort((x, y) => (y.pq ? 1 : 0) - (x.pq ? 1 : 0) || x.name.localeCompare(y.name));
+        const l = rows.filter((e) => e.reachable);
+        return section(`cat-${c.toLowerCase().replace(/[^a-z]+/g, '-')}`, h('span', {}, c, ' ', h('span', { class: 'cat-count' }, `(${l.filter((e) => e.pq).length} of ${l.length})`)),
+          h('div', { class: 'table-wrap' }, h('table', {},
+            h('thead', {}, h('tr', {}, h('th', {}, 'Site'), h('th', {}, 'Post-quantum'), h('th', {}, 'TLS 1.3'), h('th', {}, 'Retired TLS 1.0/1.1'), h('th', { class: 'col-cert' }, 'Certificate'))),
+            h('tbody', {}, rows.map((e) => e.reachable
+              ? h('tr', {},
+                h('td', {}, e.name, h('span', { class: 'row-host' }, e.host)),
+                h('td', {}, e.pq === null ? 'not tested' : e.pq ? h('span', { class: 'pq-yes' }, 'yes') : h('span', { class: 'pq-no' }, 'not yet')),
+                h('td', {}, e.tls13 ? 'yes' : h('span', { class: 'pq-no' }, 'no')),
+                h('td', {}, e.legacy ? h('span', { class: 'pq-no' }, `accepted (${e.legacy.replace('TLSv', '')})`) : 'refused'),
+                h('td', { class: 'col-cert' }, e.cert && e.cert.keyType ? `${String(e.cert.keyType).toUpperCase()}${e.cert.keySize ? ` ${e.cert.keySize}` : ''}${e.cert.issuer ? `, ${e.cert.issuer}` : ''}` : '—'))
+              : h('tr', {}, h('td', {}, e.name, h('span', { class: 'row-host' }, e.host)), h('td', { colspan: '4', class: 'muted' }, `did not answer our test connection (${e.error})`)))))));
+      }),
+      h('aside', { class: 'limits' },
+        h('h3', {}, 'How this is measured'),
+        h('ul', {},
+          h('li', {}, 'Post-quantum means the site accepts the hybrid key exchange X25519MLKEM768 that current browsers offer: connections recorded today cannot be decrypted later by a quantum computer.'),
+          h('li', {}, '“Not yet” does not mean the site is unsafe today. It means traffic recorded now could become readable once that cryptography is broken.'),
+          h('li', {}, 'Only the public website is checked, not mobile apps or internal systems. Large sites use CDNs, so results can differ between regions.'),
+          h('li', {}, `Anyone can repeat it: vaglio board, or vaglio domain <site> for a single one. Measured with ${b.measuredWith}.`))),
+    );
+    document.title = 'Post-quantum board · vaglio';
+    window.scrollTo({ top: 0 });
+  }
+
   // Printing opens every finding so the PDF is complete.
   let closedBeforePrint = [];
   window.addEventListener('beforeprint', () => {
@@ -384,6 +439,8 @@
     const m = /^\/r\/([0-9a-f-]{36})$/.exec(location.pathname);
     if (m) {
       loadReport(m[1]);
+    } else if (location.pathname === '/board') {
+      renderBoard();
     } else {
       if (source) source.close();
       setBusy(false);

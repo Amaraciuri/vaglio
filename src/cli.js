@@ -2,7 +2,7 @@
 const { scanTarget } = require('./scan');
 const { checkDomain } = require('./tls');
 const { scanInstalled } = require('./installed');
-const { renderScan, renderDomain, renderExtensions, renderSite } = require('./report');
+const { renderScan, renderDomain, renderExtensions, renderSite, renderBoard } = require('./report');
 const { rank, SEVERITIES } = require('./util');
 const pkg = require('../package.json');
 
@@ -15,6 +15,7 @@ Usage
   vaglio site <address>     Full passive check of a website: pages, headers, cookies, keys in public code,
                             vulnerable libraries, email records, subdomains, TLS and post-quantum
   vaglio serve              Start the web version (http://localhost:8080, or the PORT variable)
+  vaglio board [list]       Post-quantum readiness of a list of sites (default: banks, exchanges, wallets, fintech)
 
 Options
   --json                    Machine-readable output
@@ -27,6 +28,7 @@ Options
   --dir <folder>            (extensions) Look in this folder instead of the browser profiles
   --pages <n>               (site) Pages to read, default 20
   --port <n>                (serve) Port to listen on
+  --out <file>              (board) Also save the measurements as JSON
   --no-color                Plain text
   -h, --help   -v, --version
 
@@ -41,8 +43,8 @@ function parseArgs(argv) {
   const args = { _: [], flags: {} };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === '--fail-on' || a === '--dir' || a === '--pages' || a === '--port') args.flags[a.slice(2)] = argv[++i];
-    else if (/^--(fail-on|dir|pages|port)=/.test(a)) {
+    if (['--fail-on', '--dir', '--pages', '--port', '--out', '--sarif'].includes(a)) args.flags[a.slice(2)] = argv[++i];
+    else if (/^--(fail-on|dir|pages|port|out|sarif)=/.test(a)) {
       const [k, ...v] = a.slice(2).split('=');
       args.flags[k] = v.join('=');
     } else if (a === '-h') args.flags.help = true;
@@ -127,6 +129,20 @@ async function main(argv, io = { out: (s) => process.stdout.write(`${s}\n`), err
       }
       io.out(f.json ? JSON.stringify(r, null, 2) : renderSite(r, view));
       return failOn && worstAtOrAbove(r.findings, failOn) ? 1 : 0;
+    }
+    if (cmd === 'board') {
+      const fs = require('node:fs');
+      const { parseList, runBoard, DEFAULT_LIST } = require('./board');
+      const list = parseList(fs.readFileSync(args._[1] || DEFAULT_LIST, 'utf8'));
+      if (!list.length) {
+        io.err('The list has no sites. One per line: category | name | domain');
+        return 2;
+      }
+      const quiet = f.json || !process.stderr.isTTY;
+      const b = await runBoard(list, { onResult: (e, i, n) => !quiet && process.stderr.write(`  ${i + 1}/${n} ${e.host}\n`) });
+      if (typeof f.out === 'string') fs.writeFileSync(f.out, JSON.stringify(b, null, 2));
+      io.out(f.json ? JSON.stringify(b, null, 2) : renderBoard(b, view));
+      return 0;
     }
     if (cmd === 'serve') {
       const { startServer } = require('./web/server');

@@ -83,6 +83,17 @@ The repository has a `Dockerfile` (Node.js 24, which ships OpenSSL 3.5 for the p
 
 A service that fetches any address it is given can be pointed at private networks. vaglio refuses anything that is not http or https on ports 80 and 443, refuses names like `localhost` and `.internal`, and checks every address a name resolves to inside the connection itself, on every redirect, so private, loopback, link-local and cloud metadata addresses are never reached. Visitors are rate limited, the number of running scans is capped, and responses are size- and time-limited. The page itself sends a strict Content-Security-Policy and inserts every value from a scanned site as text.
 
+## The post-quantum board
+
+`vaglio board` runs the outside-in TLS check on a list of sites and tells which ones already accept the hybrid post-quantum key exchange (`X25519MLKEM768`) that current browsers offer. The list shipped in `boards/finance.txt` covers crypto exchanges, wallets and DeFi front ends, payment companies and banks in the US, Europe, the UAE and South Africa.
+
+```sh
+node bin/vaglio.js board                         # the shipped list
+node bin/vaglio.js board my-list.txt --out board.json
+```
+
+The web app shows the latest measurements at `/board`. It starts from the snapshot in `boards/finance.json` (first measured on 27 November 2026 from Dubai: 43 of 57 sites ready, every wallet, 9 of 16 banks) and measures again every 24 hours (`VAGLIO_BOARD_REFRESH_HOURS`, 0 to switch off; `VAGLIO_BOARD_FROM` to say where it runs). Only the public website of each company is checked, and large sites sit behind CDNs that can answer differently by region.
+
 ## What the code check works on
 
 Anything made of files. It is not limited to blockchain projects.

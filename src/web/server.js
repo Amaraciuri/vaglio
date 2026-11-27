@@ -11,11 +11,14 @@
 //   VAGLIO_KEEP_DAYS     delete reports older than this (default 30)
 //   ANTHROPIC_API_KEY    optional: lets Claude write the summary paragraph. Grades never depend on it.
 //   VAGLIO_AI_MODEL      model for that summary (default claude-haiku-5-5)
+//   VAGLIO_BOARD_REFRESH_HOURS  how often the post-quantum board is measured again (default 24, 0 = never)
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { scanSite, normalizeTarget, ScanError, STEPS } = require('./site');
+const { runBoard, parseList, readBoard, DEFAULT_LIST } = require('../board');
+const { makeLookup } = require('./net');
 
 const PUBLIC = path.join(__dirname, '..', '..', 'public');
 const TYPES = {
@@ -58,6 +61,37 @@ function createApp(options = {}) {
   const ai = env.ANTHROPIC_API_KEY ? { apiKey: env.ANTHROPIC_API_KEY, model: env.VAGLIO_AI_MODEL || 'claude-haiku-5-5' } : null;
   const scanOptions = options.scanOptions || {};
   const log = options.log || ((o) => process.stdout.write(`${JSON.stringify({ t: new Date().toISOString(), ...o })}\n`));
+
+  // Post-quantum board: the snapshot shipped in the repository, replaced by fresh measurements when they exist.
+  const boardFile = path.join(dataDir, 'board.json');
+  const boardSnapshot = path.join(__dirname, '..', '..', 'boards', 'finance.json');
+  const currentBoard = () => readBoard(boardFile) || readBoard(boardSnapshot);
+  const refreshHours = env.VAGLIO_BOARD_REFRESH_HOURS === undefined ? 24 : Number(env.VAGLIO_BOARD_REFRESH_HOURS) || 0;
+  let boardTimer = null;
+  let boardRunning = false;
+  const refreshBoard = async () => {
+    if (boardRunning) return;
+    boardRunning = true;
+    try {
+      const list = parseList(fs.readFileSync(DEFAULT_LIST, 'utf8'));
+      const b = await runBoard(list, { lookup: makeLookup({}), concurrency: 4 });
+      if (env.VAGLIO_BOARD_FROM) b.measuredFrom = env.VAGLIO_BOARD_FROM;
+      fs.writeFileSync(boardFile, JSON.stringify(b));
+      log({ event: 'board', sites: b.entries.length, pq: b.entries.filter((e) => e.pq).length, ms: b.ms });
+    } catch (e) {
+      log({ event: 'board-error', message: String(e && e.message) });
+    } finally {
+      boardRunning = false;
+    }
+  };
+  if (refreshHours > 0) {
+    const last = currentBoard();
+    const age = last ? Date.now() - Date.parse(last.measuredAt) : Infinity;
+    const first = setTimeout(refreshBoard, age > refreshHours * 3600000 ? 60000 : refreshHours * 3600000 - age);
+    first.unref();
+    boardTimer = setInterval(refreshBoard, refreshHours * 3600000);
+    boardTimer.unref();
+  }
 
   const recent = new Map(); // visitor -> [timestamps]
   const cache = new Map(); // normalized target -> { id, at }
@@ -221,7 +255,11 @@ function createApp(options = {}) {
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Method not allowed', { 'content-type': 'text/plain', allow: 'GET, HEAD' });
     const p = url.pathname;
-    if (p === '/' || /^\/r\/[0-9a-f-]{36}$/.test(p)) return serveFile(res, '/index.html', false);
+    if (p === '/' || p === '/board' || /^\/r\/[0-9a-f-]{36}$/.test(p)) return serveFile(res, '/index.html', false);
+    if (p === '/api/board') {
+      const b = currentBoard();
+      return b ? sendJson(res, 200, b) : sendJson(res, 404, { message: 'No measurements yet.' });
+    }
     if (p === '/api/scan') return void handleScan(req, res, url);
     if (p === '/api/steps') return sendJson(res, 200, STEPS.map(([id, label]) => ({ id, label })));
     if (p.startsWith('/api/report/')) {
@@ -234,7 +272,7 @@ function createApp(options = {}) {
     return send(res, 404, 'Not found', { 'content-type': 'text/plain' });
   };
 
-  return { handler, close: () => clearInterval(pruneTimer), dataDir };
+  return { handler, close: () => { clearInterval(pruneTimer); if (boardTimer) clearInterval(boardTimer); }, dataDir, refreshBoard };
 }
 
 function startServer(options = {}) {
