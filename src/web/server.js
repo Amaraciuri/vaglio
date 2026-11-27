@@ -183,6 +183,18 @@ function createApp(options = {}) {
   const pruneTimer = setInterval(prune, 6 * 3600 * 1000);
   pruneTimer.unref();
 
+  // A small image of a report's grade, for owners who want to show it. It links nowhere by itself;
+  // the snippet on the report page wraps it in a link to that same report.
+  const GRADE_COLORS = { A: '#2e6b4a', B: '#4a6b2e', C: '#8a5a00', D: '#b9400d', F: '#9b1c1c' };
+  const badge = (r) => {
+    const right = `${r.grade} ${r.score}/100`;
+    const lw = 52;
+    const rw = 14 + right.length * 7;
+    const esc = (x) => String(x).replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`);
+    const label = `vaglio security grade ${r.grade}, ${r.score} out of 100, for ${r.host}, scanned ${String(r.scannedAt).slice(0, 10)}`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${lw + rw}" height="20" role="img" aria-label="${esc(label)}"><title>${esc(label)}</title><rect width="${lw}" height="20" rx="3" fill="#14262b"/><rect x="${lw - 3}" width="${rw + 3}" height="20" rx="3" fill="${GRADE_COLORS[r.grade] || '#46595e'}"/><rect x="${lw - 3}" width="3" height="20" fill="${GRADE_COLORS[r.grade] || '#46595e'}"/><g fill="#f2f4f1" font-family="Verdana,DejaVu Sans,sans-serif" font-size="11"><text x="8" y="14">vaglio</text><text x="${lw + 7}" y="14" font-weight="bold">${esc(right)}</text></g></svg>`;
+  };
+
   const send = (res, status, body, headers = {}) => {
     res.writeHead(status, { ...SECURITY_HEADERS, ...headers });
     res.end(body);
@@ -307,6 +319,18 @@ function createApp(options = {}) {
       } catch (e) {
         return sendJson(res, 400, { message: e.message });
       }
+    }
+    const bm = /^\/badge\/([0-9a-f-]{36})\.svg$/.exec(p);
+    if (bm) {
+      const r = loadReport(bm[1]);
+      if (!r) return send(res, 404, 'Not found', { 'content-type': 'text/plain' });
+      return send(res, 200, badge(r), {
+        'content-type': 'image/svg+xml; charset=utf-8',
+        'cache-control': 'public, max-age=86400',
+        // Badges are meant to be shown on other sites.
+        'cross-origin-resource-policy': 'cross-origin',
+        'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'",
+      });
     }
     if (p === '/healthz') return sendJson(res, 200, { ok: true, running, waiting: waiting.length });
     if (/^\/(app\.js|style\.css|favicon\.svg)$/.test(p)) return serveFile(res, p, false);

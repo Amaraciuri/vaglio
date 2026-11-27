@@ -202,7 +202,8 @@ pre {
   font-family: var(--mono); font-size: 0.85rem; line-height: 1.6; tab-size: 2;
 }
 .code-actions { display: flex; gap: 0.6rem; align-items: center; margin-top: 0.5rem; font-size: 0.95rem; color: var(--ink-soft); }
-.records { display: grid; gap: 1.2rem; margin-top: 1rem; }
+.records { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.2rem; margin-top: 1rem; }
+.records > div, .code-block { min-width: 0; }
 
 .checklist { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.6rem 2.5rem; margin-top: 1.2rem; }
 .checklist h3 { margin-bottom: 0.4rem; }

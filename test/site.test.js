@@ -300,6 +300,12 @@ test('web service: scan, share link, cache, limits, own security headers', { ski
   assert.equal(report.status, 200);
   assert.equal(JSON.parse(report.body).grade, 'F');
   assert.equal((await getRaw(port, `/r/${done.data.id}`)).status, 200);
+  const badge = await getRaw(port, `/badge/${done.data.id}.svg`);
+  assert.equal(badge.status, 200);
+  assert.equal(badge.headers['content-type'], 'image/svg+xml; charset=utf-8');
+  assert.equal(badge.headers['cross-origin-resource-policy'], 'cross-origin');
+  assert.match(badge.body, /^<svg[^>]+role="img"[^>]+aria-label="vaglio security grade F, 0 out of 100, for localhost/);
+  assert.equal((await getRaw(port, '/badge/00000000-0000-0000-0000-000000000000.svg')).status, 404);
 
   // Same site again within ten minutes: served from cache, not counted.
   const again = await sse(port, `localhost:${site.port}/`);

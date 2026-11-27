@@ -79,7 +79,7 @@ npm start                # or: node bin/vaglio.js serve --port 8080
 | `VAGLIO_AI_MODEL` | `claude-haiku-5-5` | Model for that paragraph |
 | `VAGLIO_SECRET` | random, kept in the data folder | Used to derive each domain's verification value. Set it to keep values stable across fresh deploys |
 
-The same site scanned again within 10 minutes is served from cache. Each report has an unguessable link; reports are not listed anywhere.
+The same site scanned again within 10 minutes is served from cache. Each report has an unguessable link; reports are not listed anywhere. Every report also offers a small badge (`/badge/<report id>.svg`) with HTML and Markdown snippets, for owners who want to show their grade; it shows that report and its date, and links back to it.
 
 ### Deploying
 

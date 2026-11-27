@@ -395,6 +395,18 @@
     }
     el.append(section('pages', `Pages read (${r.pages.length})`,
       h('ul', { class: 'plain-list' }, r.pages.map((p) => h('li', {}, p.title ? `${p.title}: ` : '', h('span', { class: 'muted' }, p.url), p.status >= 400 ? ` (status ${p.status})` : '')))));
+    if (r.id) {
+      const link = `${location.origin}/r/${r.id}`;
+      const img = `${location.origin}/badge/${r.id}.svg`;
+      const html = `<a href="${link}"><img src="${img}" alt="vaglio security grade ${r.grade}"></a>`;
+      const md = `[![vaglio security grade ${r.grade}](${img})](${link})`;
+      el.append(section('badge', 'Show this grade',
+        h('p', { class: 'section-intro' }, 'A small badge for your site or your README. It shows this report, with its date, and links back to it.'),
+        h('p', {}, h('img', { src: `/badge/${r.id}.svg`, alt: `vaglio security grade ${r.grade}`, height: '20' })),
+        h('div', { class: 'records' },
+          h('div', {}, h('p', { class: 'code-where' }, 'HTML'), h('pre', {}, h('code', {}, html)), h('div', { class: 'code-actions' }, copyButton(() => html))),
+          h('div', {}, h('p', { class: 'code-where' }, 'Markdown'), h('pre', {}, h('code', {}, md)), h('div', { class: 'code-actions' }, copyButton(() => md))))));
+    }
     el.append(h('aside', { class: 'limits' }, h('h3', {}, 'What this scan does not cover'), h('ul', {}, r.limits.map((x) => h('li', {}, x)))));
 
     show('report');
