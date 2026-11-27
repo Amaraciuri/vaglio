@@ -19,6 +19,7 @@ Usage
 
 Options
   --json                    Machine-readable output
+  --sarif <file>            (scan) Also write the results as SARIF, for GitHub code scanning
   --fail-on <severity>      Exit with code 1 if anything at this level or worse is found
                             (critical, high, medium, low). For CI.
   --all                     Do not shorten long lists
@@ -87,6 +88,14 @@ async function main(argv, io = { out: (s) => process.stdout.write(`${s}\n`), err
         return 2;
       }
       const r = scanTarget(args._[1], { trusted: !f.untrusted, includeDeps: !!f['include-deps'] });
+      if (typeof f.sarif === 'string') {
+        const fs = require('node:fs');
+        const path = require('node:path');
+        const abs = path.resolve(args._[1]);
+        const dir = fs.statSync(abs).isDirectory() ? abs : path.dirname(abs);
+        const rel = path.relative(process.cwd(), dir);
+        fs.writeFileSync(f.sarif, JSON.stringify(require('./sarif').toSarif(r, { uriPrefix: rel.startsWith('..') ? '' : rel }), null, 2));
+      }
       io.out(f.json ? JSON.stringify(r, null, 2) : renderScan(r, view));
       return failOn && worstAtOrAbove(r.findings, failOn) ? 1 : 0;
     }

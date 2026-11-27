@@ -144,15 +144,28 @@ For servers: A accepts the hybrid post-quantum key exchange, B has TLS 1.3 witho
 
 ## Use in CI
 
+As a GitHub Action, with the results in the repository's Security tab:
+
 ```yaml
-- uses: actions/checkout@v4
-  with:
-    repository: Amaraciuri/vaglio
-    path: vaglio
-- run: node vaglio/bin/vaglio.js scan . --fail-on high
+name: vaglio
+on: [push, pull_request]
+permissions:
+  contents: read
+  security-events: write
+jobs:
+  vaglio:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Amaraciuri/vaglio@main
+        with:
+          path: .          # folder or archive to check
+          fail-on: high    # critical, high, medium, low or never
 ```
 
-`--fail-on <level>` makes the command exit with code 1 when anything at that level or worse is found. `--json` prints the full result for other tools.
+Uploading to the Security tab needs code scanning, which GitHub offers on public repositories and with GitHub Advanced Security. Without it, set `upload-sarif: "false"` and read the job log.
+
+Anywhere else, run the command directly. `--fail-on <level>` makes it exit with code 1 when anything at that level or worse is found, `--json` prints the full result, and `--sarif <file>` writes SARIF 2.1.0 for other security tools.
 
 ## Limits
 

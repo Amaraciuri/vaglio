@@ -1,0 +1,54 @@
+name: vaglio
+description: Finds keys and seed phrases left in code, wallet secrets leaving the device, risky browser extension permissions and quantum-vulnerable cryptography.
+author: Amaraciuri
+branding:
+  icon: shield
+  color: green
+
+inputs:
+  path:
+    description: Folder or archive to check, relative to the repository root.
+    default: "."
+  fail-on:
+    description: Fail the job when something at this level or worse is found (critical, high, medium, low), or "never".
+    default: high
+  upload-sarif:
+    description: Send the results to the repository's Security tab. Needs `security-events write` permission, and code scanning must be available for the repository.
+    default: "true"
+
+outputs:
+  sarif-file:
+    description: Path of the SARIF file that was written.
+    value: ${{ steps.scan.outputs.sarif }}
+
+runs:
+  using: composite
+  steps:
+    - id: scan
+      shell: bash
+      env:
+        VAGLIO_PATH: ${{ inputs.path }}
+        VAGLIO_FAIL_ON: ${{ inputs.fail-on }}
+      run: |
+        sarif="$RUNNER_TEMP/vaglio.sarif"
+        echo "sarif=$sarif" >> "$GITHUB_OUTPUT"
+        args=(scan "$VAGLIO_PATH" --sarif "$sarif" --no-color)
+        if [ "$VAGLIO_FAIL_ON" != "never" ]; then args+=(--fail-on "$VAGLIO_FAIL_ON"); fi
+        set +e
+        node "$GITHUB_ACTION_PATH/bin/vaglio.js" "${args[@]}"
+        code=$?
+        set -e
+        echo "code=$code" >> "$GITHUB_OUTPUT"
+        if [ "$code" -ge 2 ]; then exit "$code"; fi
+    - if: inputs.upload-sarif == 'true'
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: ${{ steps.scan.outputs.sarif }}
+        category: vaglio
+    - if: steps.scan.outputs.code == '1'
+      shell: bash
+      env:
+        VAGLIO_FAIL_ON: ${{ inputs.fail-on }}
+      run: |
+        echo "::error::vaglio found problems at level $VAGLIO_FAIL_ON or worse. See the log above or the Security tab."
+        exit 1

@@ -24,3 +24,18 @@ jobs:
           curl -fsS -o /dev/null http://127.0.0.1:8099/
       - name: vaglio scans itself
         run: node bin/vaglio.js scan . --fail-on high
+
+  action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: vaglio
+        uses: ./
+        with:
+          path: .
+          fail-on: high
+          upload-sarif: "false"
+      - name: the action wrote SARIF
+        env:
+          SARIF: ${{ steps.vaglio.outputs.sarif-file }}
+        run: node -e "const s=JSON.parse(require('fs').readFileSync(process.env.SARIF,'utf8')); if (s.version!=='2.1.0') process.exit(1); console.log('results:', s.runs[0].results.length)"

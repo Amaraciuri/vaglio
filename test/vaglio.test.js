@@ -428,6 +428,30 @@ test('command line: exit codes and JSON', async () => {
   assert.match((await run(['frobnicate'])).err, /Unknown command/);
 });
 
+test('SARIF output for GitHub code scanning', async () => {
+  const words = phraseFrom('vaglio-test-sarif');
+  const dir = project({ 'app/background.js': LEAKY_BG, 'app/seed.js': `const s = "${words.join(' ')}";` });
+  const out = path.join(dir, 'out.sarif');
+  const prev = process.cwd();
+  process.chdir(dir);
+  try {
+    assert.equal(await main(['scan', 'app', '--sarif', out, '--json'], { out: () => {}, err: () => {} }), 0);
+  } finally {
+    process.chdir(prev);
+  }
+  const sarif = JSON.parse(fs.readFileSync(out, 'utf8'));
+  assert.equal(sarif.version, '2.1.0');
+  const run = sarif.runs[0];
+  assert.equal(run.tool.driver.name, 'vaglio');
+  const seed = run.results.find((r) => r.ruleId === 'seed-phrase');
+  assert.equal(seed.level, 'error');
+  assert.equal(seed.locations[0].physicalLocation.artifactLocation.uri, 'app/seed.js');
+  assert.equal(seed.locations[0].physicalLocation.region.startLine, 1);
+  assert.equal(run.tool.driver.rules.find((r) => r.id === 'seed-phrase').properties['security-severity'], '9.5');
+  assert.ok(run.results.some((r) => r.ruleId === 'secret-in-network-call' && r.locations[0].physicalLocation.region.startLine === 4));
+  assert.ok(!JSON.stringify(sarif).includes(words.slice(1, 4).join(' ')), 'no secret in the SARIF file');
+});
+
 test('host names are validated before any connection', () => {
   assert.deepEqual(parseTarget('https://Example.org/path?x=1'), { host: 'example.org', port: 443 });
   assert.deepEqual(parseTarget('example.org:8443'), { host: 'example.org', port: 8443 });
