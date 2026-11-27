@@ -16,7 +16,7 @@ exports.start = async function start(variant = {}) {
 <meta name="generator" content="WordPress 6.1.1">
 <script src="/wp-includes/js/jquery/jquery.min.js?ver=3.4.1"></script>
 <script src="https://cdn.jsdelivr.net/npm/lodash@4.17.15/lodash.min.js"></script>
-<script src="/assets/index-AbC123xy.js"></script>
+<script src="/assets/index-AbC123xy.js"></script>${variant.exposed ? '<script src="/assets/deep.js"></script>' : ''}
 <script src="https://www.googletagmanager.com/gtag/js?id=G-XYZ"></script>
 <link rel="stylesheet" href="/style.css"></head><body>
 <a href="/about">About</a> <a href="/blog/post-1">Post</a> <a href="/private/secret">Private</a> <a href="https://elsewhere.example/">Out</a>
@@ -52,10 +52,40 @@ ${extra}</body></html>`;
     '/wp-includes/js/jquery/jquery.min.js': () => [200, { 'content-type': 'application/javascript' }, '/*! jQuery v3.4.1 | (c) JS Foundation and other contributors | jquery.org/license */'],
     '/style.css': () => [200, { 'content-type': 'text/css' }, 'body{}'],
   };
+  // Owner-check targets: exposed files, a Supabase project and a Firebase database (variant.exposed).
+  const ref = 'qwertyuiopasdfghjklz';
+  const deepAnon = jwt({ iss: 'supabase', ref, role: 'anon', iat: 1700000000, exp: 2000000000 });
+  const counts = { profiles: 1240, products: 12 };
+  const methods = [];
+  const exposedRoutes = {
+    '/.git/HEAD': () => [200, { 'content-type': 'text/plain' }, 'ref: refs/heads/main\n'],
+    '/.env': () => [200, { 'content-type': 'text/plain' }, 'APP_KEY=base64:abc\nDB_PASSWORD=hunter2-super-secret\nSTRIPE_SECRET_KEY=sk_test_zzz\n'],
+    '/wp-json/wp/v2/users': () => [200, { 'content-type': 'application/json' }, JSON.stringify([{ id: 1, slug: 'alice-owner' }, { id: 2, slug: 'bob-writer' }])],
+    '/assets/deep.js': () => [200, { 'content-type': 'application/javascript' }, `const s=createClient("https://${ref}.supabase.co","${deepAnon}");s.from("profiles").select();const fb={databaseURL:"https://demo-app-default-rtdb.firebaseio.com"};`],
+  };
+  const sbHandler = (req, res, u) => {
+    methods.push(`${req.method} ${u.pathname}`);
+    if (req.headers.apikey !== deepAnon) { res.writeHead(401); return res.end(); }
+    if (u.pathname === `/sb/${ref}/rest/v1/`) {
+      res.writeHead(200, { 'content-type': 'application/openapi+json' });
+      return res.end(JSON.stringify({ paths: { '/': {}, '/profiles': {}, '/products': {}, '/private_notes': {}, '/rpc/do_thing': {} } }));
+    }
+    const table = u.pathname.split('/').pop();
+    if (counts[table] !== undefined && req.method === 'HEAD') { res.writeHead(206, { 'content-range': `0-0/${counts[table]}` }); return res.end(); }
+    res.writeHead(401);
+    res.end();
+  };
   const seen = [];
   const handler = (req, res) => {
     const u = new URL(req.url, 'https://x');
     seen.push(u.pathname);
+    if (variant.exposed && u.pathname.startsWith('/sb/')) return sbHandler(req, res, u);
+    if (variant.exposed && u.pathname === '/fb/.json') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end('{"users":true,"orders":true}'); }
+    if (variant.exposed && exposedRoutes[u.pathname]) {
+      const [st, hd, bd] = exposedRoutes[u.pathname]();
+      res.writeHead(st, hd);
+      return res.end(bd);
+    }
     const r = (variant.clean && cleanRoutes[u.pathname]) || (!variant.clean || ['/robots.txt', '/sitemap.xml'].includes(u.pathname) ? routes[u.pathname] : null);
     if (!r) { res.writeHead(404, { 'content-type': 'text/html' }); return res.end('<html>not found</html>'); }
     const [status, headers, body] = r();
@@ -71,7 +101,7 @@ ${extra}</body></html>`;
     res.writeHead(200, { 'content-type': 'text/html' }); res.end('<html>plain</html>');
   });
   await new Promise((r) => plain.listen(0, '127.0.0.1', r));
-  return { port, httpPort: plain.address().port, cert, seen, service, anon, close() { server.close(); plain.close(); server.closeAllConnections && server.closeAllConnections(); } };
+  return { port, httpPort: plain.address().port, cert, seen, service, anon, deepAnon, ref, methods, close() { server.close(); plain.close(); server.closeAllConnections && server.closeAllConnections(); } };
 };
 exports.mockResolver = (overrides = {}) => async (name, type) => {
   const key = `${name}|${type}`;

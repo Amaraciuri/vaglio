@@ -28,6 +28,9 @@ Options
   --include-deps            (scan) Also read node_modules and similar folders
   --dir <folder>            (extensions) Look in this folder instead of the browser profiles
   --pages <n>               (site) Pages to read, default 20
+  --deep                    (site) Also run the owner checks: files that should be private (.env, .git,
+                            database dumps) and database tables anyone can read. Only on sites you own
+                            or are allowed to test.
   --port <n>                (serve) Port to listen on
   --out <file>              (board) Also save the measurements as JSON
   --no-color                Plain text
@@ -123,8 +126,10 @@ async function main(argv, io = { out: (s) => process.stdout.write(`${s}\n`), err
       const quiet = f.json || !process.stderr.isTTY;
       let r;
       try {
+        if (f.deep && !quiet) process.stderr.write('Owner checks are on: use --deep only on sites you own or are allowed to test.\n');
         r = await scanSite(args._[1], {
           maxPages: pages,
+          deep: !!f.deep,
           onProgress: (e) => {
             if (!quiet && e.state !== 'start') process.stderr.write(`  ${e.state === 'done' ? '✓' : '–'} ${e.step}${e.note ? ` (${e.note})` : ''}\n`);
           },

@@ -19,6 +19,8 @@ const crypto = require('node:crypto');
 const { scanSite, normalizeTarget, ScanError, STEPS } = require('./site');
 const { runBoard, parseList, readBoard, DEFAULT_LIST } = require('../board');
 const { makeLookup } = require('./net');
+const { makeResolver, txtValue } = require('./dns');
+const { verificationToken } = require('./deep');
 
 const PUBLIC = path.join(__dirname, '..', '..', 'public');
 const TYPES = {
@@ -92,6 +94,29 @@ function createApp(options = {}) {
     boardTimer = setInterval(refreshBoard, refreshHours * 3600000);
     boardTimer.unref();
   }
+
+  // Owners prove a domain is theirs with a TXT record holding a token derived from this secret.
+  let secret = env.VAGLIO_SECRET || '';
+  if (!secret) {
+    const f = path.join(dataDir, 'secret');
+    try {
+      secret = fs.readFileSync(f, 'utf8').trim();
+    } catch {
+      secret = crypto.randomBytes(32).toString('hex');
+      fs.writeFileSync(f, secret, { mode: 0o600 });
+    }
+  }
+  const resolver = scanOptions.resolver || makeResolver();
+  const verification = (apex) => ({ name: `_vaglio.${apex}`, type: 'TXT', value: verificationToken(secret, apex) });
+  const isVerified = async (apex) => {
+    const want = verification(apex).value;
+    try {
+      const r = await resolver(`_vaglio.${apex}`, 'TXT');
+      return r.answers.some((a) => a.type === 16 && txtValue(a.data).trim() === want);
+    } catch {
+      return false;
+    }
+  };
 
   const recent = new Map(); // visitor -> [timestamps]
   const cache = new Map(); // normalized target -> { id, at }
@@ -180,6 +205,7 @@ function createApp(options = {}) {
 
   async function handleScan(req, res, url) {
     const input = url.searchParams.get('url') || '';
+    const deep = url.searchParams.get('deep') === '1';
     res.writeHead(200, {
       ...SECURITY_HEADERS,
       'content-type': 'text/event-stream; charset=utf-8',
@@ -200,9 +226,11 @@ function createApp(options = {}) {
     };
 
     let key;
+    let apex;
     try {
       const t = normalizeTarget(input, scanOptions.policy);
-      key = `${t.host}${t.url.pathname === '/' ? '' : t.url.pathname}`;
+      key = `${t.host}${t.url.pathname === '/' ? '' : t.url.pathname}${deep ? '#deep' : ''}`;
+      apex = t.apex;
     } catch (e) {
       emit('failed', { message: e instanceof ScanError ? e.message : 'That does not look like a website address.' });
       return finish();
@@ -210,6 +238,11 @@ function createApp(options = {}) {
     const hit = cache.get(key);
     if (hit && Date.now() - hit.at < 10 * 60 * 1000 && loadReport(hit.id)) {
       emit('done', { id: hit.id, cached: true });
+      return finish();
+    }
+    if (deep && !(await isVerified(apex))) {
+      const v = verification(apex);
+      emit('failed', { message: `Owner checks need proof that ${apex} is yours. Add a TXT record named ${v.name} with the value ${v.value}, wait a few minutes, then try again.`, verify: v });
       return finish();
     }
     const wait = allow(visitorOf(req));
@@ -230,6 +263,7 @@ function createApp(options = {}) {
         maxPages,
         ai,
         ...scanOptions,
+        deep,
         onProgress: (p) => emit('progress', p),
       });
       const id = saveReport(report);
@@ -265,6 +299,14 @@ function createApp(options = {}) {
     if (p.startsWith('/api/report/')) {
       const r = loadReport(p.slice('/api/report/'.length));
       return r ? sendJson(res, 200, r) : sendJson(res, 404, { message: 'This report does not exist or has expired.' });
+    }
+    if (p === '/api/verify') {
+      try {
+        const t = normalizeTarget(url.searchParams.get('host') || '', scanOptions.policy);
+        return sendJson(res, 200, verification(t.apex));
+      } catch (e) {
+        return sendJson(res, 400, { message: e.message });
+      }
     }
     if (p === '/healthz') return sendJson(res, 200, { ok: true, running, waiting: waiting.length });
     if (/^\/(app\.js|style\.css|favicon\.svg)$/.test(p)) return serveFile(res, p, false);

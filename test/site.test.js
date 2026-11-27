@@ -14,6 +14,7 @@ const { request, makeLookup, isBlockedAddress, checkUrl } = require('../src/web/
 const { readPage } = require('../src/web/html');
 const C = require('../src/web/checks');
 const { startServer } = require('../src/web/server');
+const { probeFiles, verificationToken } = require('../src/web/deep');
 const F = require('./helpers/site-fixture');
 const { localSupport } = require('../src/tls');
 // Node.js builds without OpenSSL 3.5 cannot test the post-quantum handshake; the scan then skips that check.
@@ -178,7 +179,8 @@ test('full scan of a local site with typical problems', { skip: !hasOpenssl && '
   assert.equal(r.fixPlan.headers.preferred, 'apache');
   assert.match(r.fixPlan.headers.formats[0].code, /Header always set Strict-Transport-Security "max-age=31536000"/);
   assert.equal(r.fixPlan.dns.spf.value, 'v=spf1 -all');
-  assert.equal(r.checks.length, 27);
+  assert.equal(r.checks.length, 29);
+  assert.equal(r.checks.find((c) => c.id === 'exposed-files').status, 'skip');
   assert.equal(r.checks.find((c) => c.id === 'service-keys').status, 'critical');
   assert.equal(r.checks.find((c) => c.id === 'tls13').status, 'pass');
   assert.deepEqual(r.thirdParties.map((x) => x.domain).sort(), ['cdn.jsdelivr.net', 'www.googletagmanager.com']);
@@ -204,6 +206,45 @@ test('fixed site gets a good grade; the score counts fixes, not pages', { skip: 
   assert.equal(r.fixPlan.headers, null);
 });
 
+test('owner checks: exposed files, open Supabase tables and Firebase, without copying data', { skip: !hasOpenssl && 'openssl not available' }, async (t) => {
+  const site = await F.start({ exposed: true });
+  t.after(() => site.close());
+  const r = await scanFixture(site, {
+    deep: true,
+    skipSubdomains: true,
+    supabaseUrlFor: (ref) => `https://localhost:${site.port}/sb/${ref}`,
+    firebaseUrlFor: () => `https://localhost:${site.port}/fb`,
+  });
+  const byId = Object.fromEntries(r.findings.map((f) => [f.id, f]));
+  assert.equal(r.deep, true);
+  assert.equal(byId['exposed-git'].severity, 'critical');
+  assert.match(byId['exposed-env'].evidence[0].text, /holds APP_KEY, DB_PASSWORD, STRIPE_SECRET_KEY/);
+  assert.match(byId['user-enumeration'].evidence[0].text, /lists 2 users/);
+  const tables = byId['open-supabase-table'];
+  assert.equal(tables.severity, 'critical');
+  assert.deepEqual(tables.affected.sort(), ['products (12 rows)', 'profiles (1,240 rows)']);
+  assert.ok(byId['open-firebase-rtdb']);
+  assert.equal(r.checks.find((c) => c.id === 'exposed-files').status, 'critical');
+  assert.equal(r.checks.find((c) => c.id === 'open-database').status, 'critical');
+  // Tables were only asked for a count: no GET on any table, and nothing from the files in the report.
+  assert.ok(site.methods.filter((m) => !m.endsWith('/rest/v1/')).every((m) => m.startsWith('HEAD ')), site.methods.join(', '));
+  const json = JSON.stringify(r);
+  for (const secret of ['hunter2', 'sk_test_zzz', site.deepAnon.split('.')[1], 'alice-owner', 'bob-writer']) assert.ok(!json.includes(secret), secret);
+});
+
+test('owner checks ignore sites that answer every address with a page', async (t) => {
+  const srv = http.createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html' });
+    // Worst case: every address answers 200 with a page that even mentions the words the probes look for.
+    res.end(req.url.includes('.env') ? 'APP_KEY=1\nDB_PASSWORD=2\n<html>' : '<!doctype html><html><body>Welcome! define(\'DB_PASSWORD\') CREATE TABLE ref: refs/heads/main</body></html>');
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  t.after(() => srv.close());
+  const { request: rq } = require('../src/web/net');
+  const found = await probeFiles(`http://127.0.0.1:${srv.address().port}`, (u, o) => rq(u, { policy: LOCAL, ...o }));
+  assert.deepEqual(found, []);
+});
+
 test('optional AI summary is used when available and ignored when it fails', { skip: !hasOpenssl && 'openssl not available' }, async (t) => {
   const site = await F.start({ redirect: true, clean: true });
   t.after(() => site.close());
@@ -218,9 +259,9 @@ test('optional AI summary is used when available and ignored when it fails', { s
   assert.equal(broken.summary.ai, false);
 });
 
-function sse(port, url) {
+function sse(port, url, extra = '') {
   return new Promise((resolve, reject) => {
-    http.get(`http://127.0.0.1:${port}/api/scan?url=${encodeURIComponent(url)}`, (res) => {
+    http.get(`http://127.0.0.1:${port}/api/scan?url=${encodeURIComponent(url)}${extra}`, (res) => {
       let buf = '';
       res.on('data', (c) => (buf += c));
       res.on('end', () => resolve(buf.split('\n\n').filter((b) => b.startsWith('event:')).map((b) => ({ event: b.split('\n')[0].slice(7), data: JSON.parse(b.split('\n')[1].slice(6)) }))));
@@ -285,4 +326,33 @@ test('web service: scan, share link, cache, limits, own security headers', { ski
     assert.equal((await getRaw(port, p)).status, 404, p);
   }
   assert.equal((await getRaw(port, '/fonts/atkinson-hyperlegible-next-latin-400-normal.woff2')).headers['content-type'], 'font/woff2');
+});
+
+test('web service: owner checks need the DNS record', { skip: !hasOpenssl && 'openssl not available' }, async (t) => {
+  const site = await F.start({ exposed: true });
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vg-verify-'));
+  const txt = {};
+  const resolver = async (name, type) => (type === 'TXT' && txt[name] ? { status: 0, ad: false, answers: [{ type: 16, data: `"${txt[name]}"` }] } : F.mockResolver()(name, type));
+  const { server, app, port } = await startServer({
+    port: 0, host: '127.0.0.1', dataDir, log: () => {},
+    env: { VAGLIO_SECRET: 'test-secret', VAGLIO_BOARD_REFRESH_HOURS: '0' },
+    scanOptions: { policy: LOCAL, ca: site.cert, httpPort: site.httpPort, resolver, fetchJson: F.mockFetchJson(), skipSubdomains: true, supabaseUrlFor: (ref) => `https://localhost:${site.port}/sb/${ref}` },
+  });
+  t.after(() => { server.close(); app.close(); site.close(); fs.rmSync(dataDir, { recursive: true, force: true }); });
+
+  const v = JSON.parse((await getRaw(port, `/api/verify?host=${encodeURIComponent(`localhost:${site.port}`)}`)).body);
+  assert.deepEqual(v, { name: '_vaglio.localhost', type: 'TXT', value: verificationToken('test-secret', 'localhost') });
+  const denied = await sse(port, `localhost:${site.port}`, '&deep=1');
+  assert.equal(denied[0].event, 'failed');
+  assert.equal(denied[0].data.verify.value, v.value);
+  assert.equal(site.seen.filter((p) => p === '/.env').length, 0, 'nothing probed before verification');
+
+  txt['_vaglio.localhost'] = v.value;
+  const ok = await sse(port, `localhost:${site.port}`, '&deep=1');
+  const done = ok.find((e) => e.event === 'done');
+  assert.ok(done, JSON.stringify(ok.slice(-1)));
+  const report = JSON.parse((await getRaw(port, `/api/report/${done.data.id}`)).body);
+  assert.equal(report.deep, true);
+  assert.ok(report.findings.some((f) => f.id === 'exposed-env'));
+  assert.ok(report.findings.some((f) => f.id === 'open-supabase-table'));
 });

@@ -105,6 +105,8 @@ p { margin: 0; }
 .covers-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.4rem 2.5rem; margin: 1.3rem 0 0; }
 .covers-list dt { font-weight: 700; }
 .covers-list dd { margin: 0.25rem 0 0; color: var(--ink-soft); max-width: 40ch; }
+.covers-more { margin-top: 1.6rem; max-width: var(--measure); color: var(--ink-soft); }
+.verify-box { margin-top: 1.2rem; }
 
 /* ---------- sieve ---------- */
 .sieve-rim { fill: none; stroke: var(--ink); stroke-width: 7; }

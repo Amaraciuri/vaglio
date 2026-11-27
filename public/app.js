@@ -29,7 +29,7 @@
   // ---------- the sieve: one hole per check ----------
   const CENTER = 'https';
   const INNER = ['redirect', 'cert', 'cert-expiry', 'tls13', 'legacy-tls', 'pq', 'hsts', 'csp'];
-  const OUTER = ['framing', 'nosniff', 'referrer', 'permissions', 'banner', 'cookies', 'cookies-httponly', 'mixed', 'forms', 'sri', 'service-keys', 'secrets', 'libraries', 'spf', 'dmarc', 'dnssec', 'caa', 'subdomains'];
+  const OUTER = ['framing', 'nosniff', 'referrer', 'permissions', 'banner', 'cookies', 'cookies-httponly', 'mixed', 'forms', 'sri', 'service-keys', 'secrets', 'libraries', 'exposed-files', 'open-database', 'spf', 'dmarc', 'dnssec', 'caa', 'subdomains'];
   const STATE_WORD = { pass: 'passed', skip: 'not checked', note: 'note', low: 'low', medium: 'medium', high: 'high', critical: 'critical' };
 
   function sieve(checks, opts = {}) {
@@ -87,7 +87,7 @@
     $('scan-button').textContent = busy ? 'Scanning…' : 'Scan site';
   }
 
-  function startScan(value) {
+  function startScan(value, opts = {}) {
     const target = value.trim();
     const note = $('form-note');
     if (!target) {
@@ -100,7 +100,7 @@
     note.textContent = 'Passive only: nothing is submitted, guessed or attacked. Each report gets its own link, seen only by people you share it with.';
     if (source) source.close();
     setBusy(true);
-    $('progress-title').textContent = `Scanning ${target.replace(/^https?:\/\//i, '').replace(/\/$/, '')}`;
+    $('progress-title').textContent = `${opts.deep ? 'Owner check of' : 'Scanning'} ${target.replace(/^https?:\/\//i, '').replace(/\/$/, '')}`;
     $('progress-note').textContent = 'This usually takes 20 to 60 seconds.';
     const list = $('steps');
     list.replaceChildren(...STEPS.map((s) => h('li', { 'data-step': s.id }, h('span', {}, s.label, ' ', h('span', { class: 'step-note' })))));
@@ -109,7 +109,7 @@
     $('progress').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
 
     let finished = false;
-    source = new EventSource(`/api/scan?url=${encodeURIComponent(target)}`);
+    source = new EventSource(`/api/scan?url=${encodeURIComponent(target)}${opts.deep ? '&deep=1' : ''}`);
     source.addEventListener('progress', (e) => {
       const p = JSON.parse(e.data);
       const li = list.querySelector(`[data-step="${p.step}"]`);
@@ -132,7 +132,8 @@
     source.addEventListener('failed', (e) => {
       finished = true;
       source.close();
-      fail(JSON.parse(e.data).message);
+      const d = JSON.parse(e.data);
+      fail(d.message, d.verify ? { record: d.verify, target } : null);
     });
     source.onerror = () => {
       if (finished) return;
@@ -142,10 +143,22 @@
     };
   }
 
-  function fail(message) {
+  function fail(message, verify) {
     setBusy(false);
     $('error-message').textContent = message;
+    const box = $('error');
+    box.querySelectorAll('.verify-box').forEach((n) => n.remove());
+    if (verify) box.append(h('div', { class: 'verify-box' }, verifyBlock(verify.record, verify.target)));
     show('intro', 'error');
+  }
+
+  function verifyBlock(v, target) {
+    return [
+      h('div', { class: 'records' },
+        h('div', {}, h('p', { class: 'code-where' }, 'Record name'), h('pre', {}, h('code', {}, v.name)), h('div', { class: 'code-actions' }, copyButton(() => v.name))),
+        h('div', {}, h('p', { class: 'code-where' }, `Type ${v.type}, value`), h('pre', {}, h('code', {}, v.value)), h('div', { class: 'code-actions' }, copyButton(() => v.value)))),
+      h('div', { class: 'actions' }, h('button', { class: 'btn', type: 'button', onclick: () => startScan(target, { deep: true }) }, 'Run the owner checks')),
+    ];
   }
 
   async function loadReport(id) {
@@ -271,7 +284,7 @@
         h('div', {},
           h('div', { class: 'grade-line' }, h('span', { class: `grade ${r.grade}`, 'aria-label': `Grade ${r.grade}` }, r.grade), h('span', { class: 'score' }, `${r.score}`, h('small', {}, ' out of 100'))),
           h('h1', { class: 'site-name' }, host),
-          h('p', { class: 'scan-meta' }, `Scanned ${fmtDate(r.scannedAt)}, ${plural(r.pages.length, 'page', 'pages')} read.`),
+          h('p', { class: 'scan-meta' }, `Scanned ${fmtDate(r.scannedAt)}, ${plural(r.pages.length, 'page', 'pages')} read${r.deep ? ', owner checks included' : ''}.`),
           h('p', { class: 'summary' }, r.summary.text, r.summary.ai ? h('span', { class: 'summary-source' }, 'Summary written by Claude from the findings below. The grade comes from fixed rules.') : null),
           h('div', { class: 'actions' },
             copyButton(() => location.href, 'Copy link'),
@@ -298,6 +311,23 @@
       el.append(section('dns-fixes', 'DNS records to add',
         h('p', { class: 'section-intro' }, 'Add these at the company that manages your domain’s DNS. Changes can take up to an hour to appear.'),
         h('div', { class: 'records' }, recs.map(([k, rec]) => h('div', {}, h('h3', {}, names[k] || k), recordBlock(rec))))));
+    }
+
+    if (!r.deep) {
+      const slot = h('div', {});
+      el.append(section('owner', 'Is this your site? Unlock two more checks',
+        h('p', { class: 'section-intro' }, 'Owners can also check for files that should never be public (.env, the .git folder, database dumps, backups) and for database tables anyone can read with the key in your site code. These checks only ask for row counts and never copy data. To run them, prove the domain is yours with one DNS record.'),
+        h('div', { class: 'actions' }, h('button', { class: 'btn quiet', type: 'button', onclick: async (ev) => {
+          ev.target.disabled = true;
+          try {
+            const v = await (await fetch(`/api/verify?host=${encodeURIComponent(r.host)}`)).json();
+            slot.replaceChildren(h('p', { class: 'section-intro' }, `Add this TXT record where you manage the DNS of ${r.apex || r.host}. It can take a few minutes to appear.`), ...verifyBlock(v, r.target));
+          } catch {
+            slot.replaceChildren(h('p', {}, 'The verification record could not be loaded. Try again.'));
+            ev.target.disabled = false;
+          }
+        } }, 'Show my verification record')),
+        slot));
     }
 
     // Everything checked

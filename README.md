@@ -48,6 +48,11 @@ It reads a site the way any visitor's browser does: up to 20 pages found from th
 | Page content | mixed content, forms posting over http://, CDN scripts without an integrity check |
 | Code the pages load | Supabase service keys, cloud and payment keys, private keys and seed phrases in public JavaScript; libraries with published vulnerabilities, looked up in the [OSV](https://osv.dev) database |
 | Domain and email | SPF, DMARC, DNSSEC, CAA, and subdomains (from certificate transparency logs) whose DNS points at a name that no longer exists |
+| Owner checks (2) | Files that should be private, and database tables anyone can read |
+
+**Owner checks.** Two more checks run only for the site's owner: files that should never be public (`.env`, the `.git` folder, `wp-config.php` backups, SQL dumps, backup archives, private keys, `.htpasswd`, debug logs and info pages, WordPress user listing), and databases anyone can read: Supabase tables reachable with the public key in the site code, and open Firebase Realtime Databases. Each file is recognised by its content, not just by a 200 answer, so sites that answer every address with a page do not produce false alarms. Tables are asked only for their row count (a `HEAD` request), so no row is ever downloaded, and the report never contains file contents: only the names of the settings an exposed `.env` holds.
+
+On the web page, the owner proves the domain is theirs with a TXT record at `_vaglio.<domain>` (the page shows the exact value). On the command line, `vaglio site <address> --deep` runs them directly: use it only on sites you own or are allowed to test.
 
 Each problem is reported once, however many pages share it, and the score counts fixes, not pages. Header fixes come as one block for the platform the site runs on (Apache/LiteSpeed, nginx, Cloudflare, Netlify, Vercel, Express), and missing DNS records come ready to add.
 
@@ -72,6 +77,7 @@ npm start                # or: node bin/vaglio.js serve --port 8080
 | `VAGLIO_KEEP_DAYS` | 30 | Reports older than this are deleted |
 | `ANTHROPIC_API_KEY` | none | Optional. Lets Claude write the summary paragraph. The grade never depends on it |
 | `VAGLIO_AI_MODEL` | `claude-haiku-5-5` | Model for that paragraph |
+| `VAGLIO_SECRET` | random, kept in the data folder | Used to derive each domain's verification value. Set it to keep values stable across fresh deploys |
 
 The same site scanned again within 10 minutes is served from cache. Each report has an unguessable link; reports are not listed anywhere.
 
@@ -189,7 +195,7 @@ Tell its authors privately first and give them time to fix it. Publishing a leak
 - SARIF and CBOM (CycloneDX) output, so results plug into existing security tooling
 - Follow values across functions for the JavaScript checks
 - Plug-in point for smart-contract analysers
-- Website check: a headless-browser layer to see scripts added at run time, and deeper checks for site owners who verify their domain with a DNS record
+- Website check: a headless-browser layer to see scripts added at run time
 - A nightly public table of post-quantum readiness for exchanges, wallets and banks
 - Cloud checks you run with your own read-only credentials: public buckets, who can read signing keys
 

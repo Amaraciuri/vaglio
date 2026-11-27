@@ -10,6 +10,7 @@ const { checkDomain } = require('../tls');
 const { inspectFile } = require('../scan');
 const { secrets } = require('../rules/secrets');
 const { rank } = require('../util');
+const { probeFiles, findSupabase, probeSupabase, probeFirebase } = require('./deep');
 const pkg = require('../../package.json');
 
 class ScanError extends Error {}
@@ -29,6 +30,7 @@ const STEPS = [
   ['dns', 'Domain and email records'],
   ['subdomains', 'Subdomains'],
   ['libraries', 'Known vulnerabilities in libraries'],
+  ['owner', 'Owner checks: private files and open databases'],
   ['report', 'Writing the report'],
 ];
 
@@ -43,7 +45,9 @@ const SECTIONS = {
   mixed: 'Page content', forms: 'Page content', sri: 'Page content',
   'service-keys': 'Code', secrets: 'Code', libraries: 'Code',
   spf: 'Domain and email', dmarc: 'Domain and email', dnssec: 'Domain and email', caa: 'Domain and email', subdomains: 'Domain and email',
+  'exposed-files': 'Owner checks', 'open-database': 'Owner checks',
 };
+const SENSITIVE_TABLE = /user|profile|account|customer|client|order|payment|invoice|message|chat|lead|contact|email|subscriber|wallet|transaction|admin|session|token|secret|key|booking|patient|address|phone|document|file|application|member|employee|salary|card/i;
 
 const THIRD_PARTY_NAMES = [
   [/googletagmanager\.com$/, 'Google Tag Manager'], [/google-analytics\.com$/, 'Google Analytics'], [/doubleclick\.net$/, 'Google Ads'],
@@ -603,7 +607,33 @@ async function scanSite(input, opts = {}) {
     step('libraries', libList.length ? 'skip' : 'done', libList.length ? null : 'none identified');
   }
 
-  // 9. report
+  // 9. owner checks
+  if (opts.deep) {
+    step('owner', 'start');
+    for (const f of await probeFiles(finalUrl.origin, req)) {
+      const ev = f.names ? `${f.path}: holds ${f.names.join(', ')}` : f.count ? `${f.path}: lists ${f.count} user${f.count === 1 ? '' : 's'}` : f.path;
+      addIssue(f.issue, { where: `${finalUrl.origin}${f.path}`, evidence: { text: ev } });
+    }
+    evaluated.add('exposed-files');
+    const texts = [...pages.map((p) => p.html), ...assets.map((a) => a.text)];
+    const sb = findSupabase(texts);
+    for (const project of sb.projects.slice(0, 3)) {
+      const r = await probeSupabase(project, sb.tables, req, opts.supabaseUrlFor);
+      for (const o of r.open) {
+        addIssue('open-supabase-table', {
+          where: `${o.table} (${o.rows.toLocaleString('en-US')} rows)`,
+          severity: SENSITIVE_TABLE.test(o.table) ? 'critical' : 'medium',
+          evidence: { text: `${r.ref}: table "${o.table}" returns a count of ${o.rows.toLocaleString('en-US')} rows to anyone with the public key` },
+        });
+      }
+    }
+    const fb = await probeFirebase(texts, req, opts.firebaseUrlFor);
+    for (const o of fb.open) addIssue('open-firebase-rtdb', { where: o.url, evidence: { text: `${o.url}: ${o.keys} top-level entries readable without signing in` } });
+    evaluated.add('open-database');
+    step('owner', 'done', `${sb.projects.length + fb.checked ? `${sb.projects.length} Supabase project${sb.projects.length === 1 ? '' : 's'}, ${fb.checked} Firebase database${fb.checked === 1 ? '' : 's'} checked` : 'no database keys in the code'}`);
+  } else step('owner', 'skip', 'for verified owners');
+
+  // 10. report
   step('report', 'start');
   const findings = [...found.values()].map((f) => {
     const affected = [...f.affected];
@@ -667,6 +697,7 @@ async function scanSite(input, opts = {}) {
     version: pkg.version,
     schema: 1,
     kind: 'site',
+    deep: !!opts.deep,
     target: String(input).trim(),
     url: finalUrl.href,
     host: siteHostname,
@@ -703,7 +734,9 @@ async function scanSite(input, opts = {}) {
     limits: [
       `Pages are found from the home page links and the sitemap, up to ${maxPages} per scan.`,
       'Pages are read as delivered, not run: scripts added later by tag managers or apps are not seen.',
-      'Nothing is submitted, guessed or attacked. Problems that only show when someone probes the site are not covered.',
+      opts.deep
+        ? 'Owner checks were run: a fixed list of file addresses was requested, and database tables were asked for their row count only. No row or file content was copied.'
+        : 'Nothing is submitted, guessed or attacked. Files that should be private and open databases are only checked for verified owners.',
       ...limits,
     ],
   };
