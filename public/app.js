@@ -109,7 +109,7 @@
     $('progress').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
 
     let finished = false;
-    source = new EventSource(`/api/scan?url=${encodeURIComponent(target)}${opts.deep ? '&deep=1' : ''}`);
+    source = new EventSource(`/api/scan?url=${encodeURIComponent(target)}${opts.deep ? '&deep=1' : ''}${opts.fresh ? '&fresh=1' : ''}`);
     source.addEventListener('progress', (e) => {
       const p = JSON.parse(e.data);
       const li = list.querySelector(`[data-step="${p.step}"]`);
@@ -289,7 +289,7 @@
           h('div', { class: 'actions' },
             copyButton(() => location.href, 'Copy link'),
             h('button', { class: 'btn quiet', type: 'button', onclick: () => window.print() }, 'Save as PDF'),
-            h('button', { class: 'btn quiet', type: 'button', onclick: () => { $('target').value = r.target; startScan(r.target); } }, 'Scan again')))),
+            h('button', { class: 'btn quiet', type: 'button', onclick: () => { $('target').value = r.target; startScan(r.target, { fresh: true, deep: !!r.deep }); } }, 'Scan again')))),
     );
 
     const toFix = r.findings.filter((f) => f.severity !== 'info');

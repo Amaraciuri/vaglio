@@ -75,11 +75,12 @@ npm start                # or: node bin/vaglio.js serve --port 8080
 | `VAGLIO_CONCURRENT` | 3 | Scans running at once (others wait in line) |
 | `VAGLIO_TRUST_PROXY` | off | Set to `1` behind a proxy so the visitor address comes from `X-Forwarded-For` |
 | `VAGLIO_KEEP_DAYS` | 30 | Reports older than this are deleted |
+| `VAGLIO_CACHE_SECONDS` | 60 | Reuse a scan of the same address started this recently. 0 turns it off |
 | `ANTHROPIC_API_KEY` | none | Optional. Lets Claude write the summary paragraph. The grade never depends on it |
 | `VAGLIO_AI_MODEL` | `claude-haiku-5-5` | Model for that paragraph |
 | `VAGLIO_SECRET` | random, kept in the data folder | Used to derive each domain's verification value. Set it to keep values stable across fresh deploys |
 
-The same site scanned again within 10 minutes is served from cache. Each report has an unguessable link; reports are not listed anywhere. Every report also offers a small badge (`/badge/<report id>.svg`) with HTML and Markdown snippets, for owners who want to show their grade; it shows that report and its date, and links back to it.
+A scan of the same address started within 60 seconds of another reuses its result (`VAGLIO_CACHE_SECONDS`), so double clicks and a shared link do not start many scans; the Scan again button always runs a fresh one. Each report has an unguessable link; reports are not listed anywhere. Every report also offers a small badge (`/badge/<report id>.svg`) with HTML and Markdown snippets, for owners who want to show their grade; it shows that report and its date, and links back to it.
 
 ### Deploying
 

@@ -9,6 +9,7 @@
 //   VAGLIO_CONCURRENT    scans running at the same time (default 3)
 //   VAGLIO_TRUST_PROXY   set to 1 behind a proxy (Railway, Render, Fly…) so the visitor address is read from X-Forwarded-For
 //   VAGLIO_KEEP_DAYS     delete reports older than this (default 30)
+//   VAGLIO_CACHE_SECONDS reuse a scan of the same address started this recently (default 60, 0 = never)
 //   ANTHROPIC_API_KEY    optional: lets Claude write the summary paragraph. Grades never depend on it.
 //   VAGLIO_AI_MODEL      model for that summary (default claude-haiku-5-5)
 //   VAGLIO_BOARD_REFRESH_HOURS  how often the post-quantum board is measured again (default 24, 0 = never)
@@ -60,6 +61,9 @@ function createApp(options = {}) {
   const maxRunning = Math.max(1, Number(env.VAGLIO_CONCURRENT) || 3);
   const trustProxy = env.VAGLIO_TRUST_PROXY === '1' || options.trustProxy === true;
   const keepDays = Math.max(1, Number(env.VAGLIO_KEEP_DAYS) || 30);
+  // Only protects against the same scan being started many times at once (double clicks, a shared link).
+  // "Scan again" always asks for a fresh scan.
+  const cacheSeconds = Math.max(0, Number(env.VAGLIO_CACHE_SECONDS ?? 60) || 0);
   const ai = env.ANTHROPIC_API_KEY ? { apiKey: env.ANTHROPIC_API_KEY, model: env.VAGLIO_AI_MODEL || 'claude-haiku-5-5' } : null;
   const scanOptions = options.scanOptions || {};
   const log = options.log || ((o) => process.stdout.write(`${JSON.stringify({ t: new Date().toISOString(), ...o })}\n`));
@@ -218,6 +222,7 @@ function createApp(options = {}) {
   async function handleScan(req, res, url) {
     const input = url.searchParams.get('url') || '';
     const deep = url.searchParams.get('deep') === '1';
+    const fresh = url.searchParams.get('fresh') === '1';
     res.writeHead(200, {
       ...SECURITY_HEADERS,
       'content-type': 'text/event-stream; charset=utf-8',
@@ -248,7 +253,7 @@ function createApp(options = {}) {
       return finish();
     }
     const hit = cache.get(key);
-    if (hit && Date.now() - hit.at < 10 * 60 * 1000 && loadReport(hit.id)) {
+    if (!fresh && hit && Date.now() - hit.at < cacheSeconds * 1000 && loadReport(hit.id)) {
       emit('done', { id: hit.id, cached: true });
       return finish();
     }

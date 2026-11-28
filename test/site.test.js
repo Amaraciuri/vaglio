@@ -307,7 +307,7 @@ test('web service: scan, share link, cache, limits, own security headers', { ski
   assert.match(badge.body, /^<svg[^>]+role="img"[^>]+aria-label="vaglio security grade F, 0 out of 100, for localhost/);
   assert.equal((await getRaw(port, '/badge/00000000-0000-0000-0000-000000000000.svg')).status, 404);
 
-  // Same site again within ten minutes: served from cache, not counted.
+  // Same site again within a minute: served from cache, not counted.
   const again = await sse(port, `localhost:${site.port}/`);
   assert.deepEqual(again.map((e) => e.event), ['done']);
   assert.equal(again[0].data.cached, true);
@@ -361,4 +361,14 @@ test('web service: owner checks need the DNS record', { skip: !hasOpenssl && 'op
   assert.equal(report.deep, true);
   assert.ok(report.findings.some((f) => f.id === 'exposed-env'));
   assert.ok(report.findings.some((f) => f.id === 'open-supabase-table'));
+
+  // A repeat right away reuses the result; "Scan again" (fresh=1) always runs a new scan.
+  const repeat = await sse(port, `localhost:${site.port}`, '&deep=1');
+  assert.deepEqual(repeat.map((e) => e.event), ['done']);
+  assert.equal(repeat[0].data.id, done.data.id);
+  const fresh = await sse(port, `localhost:${site.port}`, '&deep=1&fresh=1');
+  const freshDone = fresh.find((e) => e.event === 'done');
+  assert.ok(fresh.some((e) => e.event === 'progress'), 'a fresh scan really runs');
+  assert.notEqual(freshDone.data.id, done.data.id);
+  assert.equal(freshDone.data.cached, undefined);
 });
