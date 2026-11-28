@@ -16,6 +16,7 @@ Usage
                             vulnerable libraries, email records, subdomains, TLS and post-quantum
   vaglio serve              Start the web version (http://localhost:8080, or the PORT variable)
   vaglio board [list]       Post-quantum readiness of a list of sites (default: banks, exchanges, wallets, fintech)
+  vaglio watch <address>    Scan a site and compare with the last scan; alert on risky changes (for cron/CI)
 
 Options
   --json                    Machine-readable output
@@ -31,8 +32,13 @@ Options
   --deep                    (site) Also run the owner checks: files that should be private (.env, .git,
                             database dumps) and database tables anyone can read. Only on sites you own
                             or are allowed to test.
+  --upload                  (site) With the owner checks, also upload harmless test files to any upload
+                            form and see whether they can run. Only on sites you own.
   --port <n>                (serve) Port to listen on
   --out <file>              (board) Also save the measurements as JSON
+  --state <file>            (watch) Where to keep the last scan, to compare against (default .vaglio-watch.json)
+  --webhook <url>           (watch) POST the changes to this address when something risky changes
+  --telegram <token:chat>   (watch) Send an alert to this Telegram bot and chat
   --no-color                Plain text
   -h, --help   -v, --version
 
@@ -47,8 +53,8 @@ function parseArgs(argv) {
   const args = { _: [], flags: {} };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (['--fail-on', '--dir', '--pages', '--port', '--out', '--sarif'].includes(a)) args.flags[a.slice(2)] = argv[++i];
-    else if (/^--(fail-on|dir|pages|port|out|sarif)=/.test(a)) {
+    if (['--fail-on', '--dir', '--pages', '--port', '--out', '--sarif', '--state', '--webhook', '--telegram'].includes(a)) args.flags[a.slice(2)] = argv[++i];
+    else if (/^--(fail-on|dir|pages|port|out|sarif|state|webhook|telegram)=/.test(a)) {
       const [k, ...v] = a.slice(2).split('=');
       args.flags[k] = v.join('=');
     } else if (a === '-h') args.flags.help = true;
@@ -129,7 +135,8 @@ async function main(argv, io = { out: (s) => process.stdout.write(`${s}\n`), err
         if (f.deep && !quiet) process.stderr.write('Owner checks are on: use --deep only on sites you own or are allowed to test.\n');
         r = await scanSite(args._[1], {
           maxPages: pages,
-          deep: !!f.deep,
+          deep: !!f.deep || !!f.upload,
+          uploadTest: !!f.upload,
           onProgress: (e) => {
             if (!quiet && e.state !== 'start') process.stderr.write(`  ${e.state === 'done' ? '✓' : '–'} ${e.step}${e.note ? ` (${e.note})` : ''}\n`);
           },
@@ -157,6 +164,56 @@ async function main(argv, io = { out: (s) => process.stdout.write(`${s}\n`), err
       if (typeof f.out === 'string') fs.writeFileSync(f.out, JSON.stringify(b, null, 2));
       io.out(f.json ? JSON.stringify(b, null, 2) : renderBoard(b, view));
       return 0;
+    }
+    if (cmd === 'watch') {
+      if (!args._[1]) {
+        io.err('Usage: vaglio watch <address> [--state file] [--webhook url] [--telegram token:chat]');
+        return 2;
+      }
+      const fsw = require('node:fs');
+      const { scanSite, ScanError } = require('./web/site');
+      const { fingerprint, diff, notify } = require('./web/monitor');
+      const stateFile = typeof f.state === 'string' ? f.state : '.vaglio-watch.json';
+      let prev = null;
+      try {
+        prev = JSON.parse(fsw.readFileSync(stateFile, 'utf8'));
+      } catch {
+        /* first run */
+      }
+      let r;
+      try {
+        r = await scanSite(args._[1], { maxPages: f.pages !== undefined ? Number(f.pages) : 20 });
+      } catch (e) {
+        if (e instanceof ScanError) {
+          io.err(`vaglio: ${e.message}`);
+          return 2;
+        }
+        throw e;
+      }
+      const next = fingerprint(r);
+      const result = diff(prev, next);
+      try {
+        fsw.writeFileSync(stateFile, JSON.stringify(next, null, 2));
+      } catch (e) {
+        io.err(`vaglio: could not save the watch state to ${stateFile} (${e.message})`);
+      }
+      const channels = {};
+      if (typeof f.webhook === 'string') channels.webhook = f.webhook;
+      if (typeof f.telegram === 'string') {
+        const ci = f.telegram.indexOf(':');
+        const li = f.telegram.lastIndexOf(':');
+        if (ci > 0) channels.telegram = { token: f.telegram.slice(0, li), chat: f.telegram.slice(li + 1) };
+      }
+      let delivery = { sent: [] };
+      if (result.alert && (channels.webhook || channels.telegram)) delivery = await notify(r.host, r, result, channels);
+      if (f.json) io.out(JSON.stringify({ fingerprint: next, ...result, delivered: delivery.sent }, null, 2));
+      else {
+        io.out(`${r.host}: grade ${r.grade} (${r.score}/100).`);
+        if (!result.changes.length) io.out('No change since the last scan.');
+        for (const c of result.changes) io.out(`  ${c.level === 'high' ? '⚠' : c.level === 'good' ? '✓' : '·'} ${c.text}`);
+        if (delivery.sent.length) io.out(`Alert sent: ${delivery.sent.join(', ')}.`);
+      }
+      return result.alert ? 1 : 0;
     }
     if (cmd === 'serve') {
       const { startServer } = require('./web/server');

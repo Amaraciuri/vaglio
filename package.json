@@ -1,6 +1,6 @@
 {
   "name": "vaglio",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Free first-pass security check for code, browser extensions, apps and websites: leaked keys and seed phrases, secrets leaving the device, risky extensions, website weak points and post-quantum readiness.",
   "license": "MIT",
   "bin": {

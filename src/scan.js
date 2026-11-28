@@ -7,6 +7,7 @@ const { iterFiles } = require('./walk');
 const { makeFile, rank, downgrade, TEST_PATH } = require('./util');
 const { secrets } = require('./rules/secrets');
 const { exfil } = require('./rules/exfil');
+const { malware } = require('./rules/malware');
 const { cryptoInventory } = require('./rules/crypto');
 const { endpoints } = require('./rules/endpoints');
 const { extensionCollect, extensionFinalize } = require('./rules/extension');
@@ -37,6 +38,34 @@ function gradeOf(counts, findings = []) {
   if (medium >= 3) return 'C';
   if (medium) return 'B';
   return 'A';
+}
+
+// Finds lock and manifest files worth a malware check, up to a small depth. node_modules is skipped
+// unless includeDeps. Each list caps the number scanned so a huge monorepo stays quick.
+const MANIFEST_NAMES = new Set(['package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock', 'pnpm-lock.yaml', 'bun.lock', 'package.json']);
+function findManifests(root, includeDeps, depth = 0, out = []) {
+  if (out.length > 400 || depth > 8) return out;
+  let entries;
+  try {
+    entries = fs.readdirSync(root, { withFileTypes: true });
+  } catch {
+    return out;
+  }
+  for (const e of entries) {
+    const full = path.join(root, e.name);
+    if (e.isDirectory()) {
+      if (e.name === '.git' || (!includeDeps && (e.name === 'node_modules' || e.name === '.yarn'))) continue;
+      findManifests(full, includeDeps, depth + 1, out);
+    } else if (MANIFEST_NAMES.has(e.name)) {
+      try {
+        if (fs.statSync(full).size <= 16 * 1024 * 1024) out.push(full);
+      } catch {
+        /* skip */
+      }
+    }
+    if (out.length > 400) break;
+  }
+  return out;
 }
 
 // Runs rules over one file and returns its findings with excerpts already redacted.
@@ -102,11 +131,25 @@ function scanTarget(target, opts = {}) {
       ...inspectFile(raw, (file, add) => {
         secrets(file, add);
         exfil(file, add);
+        malware(file, add);
         cryptoInventory(file, add, inventory);
         endpoints(file, add, hosts, netState);
         extensionCollect(file, extState);
       }),
     );
+  }
+
+  // Lock and manifest files are skipped by the walker (large, full of hashes), but a malicious pinned
+  // version is exactly the thing to catch, so scan just those, with just the malware rule.
+  if (fs.statSync(abs).isDirectory()) {
+    for (const file of findManifests(abs, opts.includeDeps)) {
+      try {
+        const text = fs.readFileSync(file, 'utf8');
+        findings.push(...inspectFile({ path: path.relative(abs, file), text, binary: false, size: text.length }, (f, add) => malware(f, add)));
+      } catch {
+        /* unreadable */
+      }
+    }
   }
 
   const extensions = extensionFinalize(extState, (f) => findings.push({ snippet: null, ...f }));
@@ -117,10 +160,15 @@ function scanTarget(target, opts = {}) {
   for (const f of findings) {
     if (f.softened === undefined) delete f.softened;
     if (f.softened || !TEST_PATH.test(f.file)) continue;
+    // Malware samples live in test folders too. Soften the behaviour rules there, but never a real
+    // malicious package version pinned in a lockfile — that is a fact, wherever the file sits.
     if (f.category === 'secrets' && twoDown[f.severity]) {
       f.severity = twoDown[f.severity];
       f.softened = 'test or example folder';
-    } else if (trusted && f.category !== 'secrets' && rank(f.severity) < rank('low')) {
+    } else if (f.category === 'malware' && f.id !== 'malicious-package-version' && f.id !== 'malware-shai-hulud' && twoDown[f.severity]) {
+      f.severity = twoDown[f.severity];
+      f.softened = 'test or example folder';
+    } else if (trusted && f.category !== 'secrets' && f.category !== 'malware' && rank(f.severity) < rank('low')) {
       f.severity = downgrade(f.severity);
       f.softened = 'test or example folder';
     }

@@ -163,6 +163,7 @@ function request(u, opts = {}) {
           accept: opts.accept || 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
           'accept-encoding': 'gzip, deflate, br',
           'accept-language': 'en;q=0.9,*;q=0.5',
+          ...(opts.body ? { 'content-length': Buffer.byteLength(opts.body) } : {}),
           ...(opts.headers || {}),
         },
       },
@@ -208,6 +209,7 @@ function request(u, opts = {}) {
       done(reject, e);
     }, timeoutMs);
     req.on('error', (e) => done(reject, e));
+    if (opts.body) req.write(opts.body);
     req.end();
   });
 }
@@ -237,22 +239,31 @@ function makeAgents() {
   };
 }
 
-// Calls to fixed, trusted public services (DNS over HTTPS, certificate logs, vulnerability data).
-function getJson(u, opts = {}) {
+// Calls to fixed, trusted public services (DNS over HTTPS, certificate logs, vulnerability data, threat
+// lists). Follows a few https redirects (RDAP bootstrap servers send you to the registry).
+function getRaw(u, opts = {}, hops = 0) {
   return new Promise((resolve, reject) => {
     const url = new URL(u);
+    if (url.protocol !== 'https:') return reject(new Error('only https'));
+    const body = opts.body === undefined ? null : typeof opts.body === 'string' || Buffer.isBuffer(opts.body) ? opts.body : JSON.stringify(opts.body);
     const req = https.request(
       url,
       {
-        method: opts.body ? 'POST' : 'GET',
+        method: opts.method || (body ? 'POST' : 'GET'),
         headers: {
           'user-agent': USER_AGENT,
-          accept: 'application/json, application/dns-json',
-          ...(opts.body ? { 'content-type': 'application/json' } : {}),
+          accept: opts.accept || 'application/json, application/dns-json',
+          ...(body && !opts.form ? { 'content-type': 'application/json' } : {}),
+          ...(opts.form ? { 'content-type': 'application/x-www-form-urlencoded' } : {}),
           ...(opts.headers || {}),
         },
       },
       (res) => {
+        if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && hops < 3 && !body) {
+          res.resume();
+          clearTimeout(timer);
+          return getRaw(new URL(res.headers.location, url).href, opts, hops + 1).then(resolve, reject);
+        }
         const chunks = [];
         let size = 0;
         res.on('data', (c) => {
@@ -266,13 +277,10 @@ function getJson(u, opts = {}) {
           if (res.statusCode < 200 || res.statusCode >= 300) {
             const e = new Error(`HTTP ${res.statusCode}`);
             e.status = res.statusCode;
+            e.body = text.slice(0, 500);
             return reject(e);
           }
-          try {
-            resolve(JSON.parse(text));
-          } catch {
-            reject(new Error('invalid JSON'));
-          }
+          resolve(text);
         });
       },
     );
@@ -281,9 +289,20 @@ function getJson(u, opts = {}) {
       clearTimeout(timer);
       reject(e);
     });
-    if (opts.body) req.write(typeof opts.body === 'string' ? opts.body : JSON.stringify(opts.body));
+    if (body) req.write(body);
     req.end();
   });
 }
 
-module.exports = { request, fetchFollow, makeAgents, makeLookup, checkUrl, isBlockedAddress, getJson, BlockedError, USER_AGENT };
+async function getJson(u, opts = {}) {
+  const text = await getRaw(u, opts);
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error('invalid JSON');
+  }
+}
+
+const getText = (u, opts = {}) => getRaw(u, { accept: 'text/plain, application/json, */*', ...opts });
+
+module.exports = { request, fetchFollow, makeAgents, makeLookup, checkUrl, isBlockedAddress, getJson, getText, getRaw, BlockedError, USER_AGENT };

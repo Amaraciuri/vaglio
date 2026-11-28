@@ -27,27 +27,44 @@
   }
 
   // ---------- the sieve: one hole per check ----------
+  // 'https' sits in the middle; every other check fills concentric rings, in the order the
+  // report lists them, so the sieve grows with the checks instead of a fixed layout.
   const CENTER = 'https';
-  const INNER = ['redirect', 'cert', 'cert-expiry', 'tls13', 'legacy-tls', 'pq', 'hsts', 'csp'];
-  const OUTER = ['framing', 'nosniff', 'referrer', 'permissions', 'banner', 'cookies', 'cookies-httponly', 'mixed', 'forms', 'sri', 'service-keys', 'secrets', 'libraries', 'exposed-files', 'open-database', 'spf', 'dmarc', 'dnssec', 'caa', 'subdomains'];
+  const ORDER = [
+    'redirect', 'cert', 'cert-expiry', 'tls13', 'legacy-tls', 'pq', 'hsts', 'csp',
+    'framing', 'nosniff', 'referrer', 'permissions', 'banner', 'cookies', 'cookies-httponly', 'mixed', 'forms', 'sri',
+    'service-keys', 'secrets', 'libraries', 'blocklists', 'lookalike', 'injected', 'redirects', 'drainer', 'wallet', 'uploads',
+    'spf', 'dmarc', 'dnssec', 'caa', 'subdomains', 'registrar', 'exposed-files', 'open-database',
+  ];
+  const RINGS = [{ r: 42, n: 8, hr: 10 }, { r: 72, n: 12, hr: 8.5 }, { r: 99, n: 16, hr: 7 }];
   const STATE_WORD = { pass: 'passed', skip: 'not checked', note: 'note', low: 'low', medium: 'medium', high: 'high', critical: 'critical' };
 
   function sieve(checks, opts = {}) {
     const byId = new Map((checks || []).map((c) => [c.id, c]));
+    const present = (checks || []).map((c) => c.id);
+    // Keep known checks in their ring order, then any unknown ones, so the layout never silently drops a hole.
+    const ids = checks ? [...ORDER.filter((id) => byId.has(id)), ...present.filter((id) => id !== CENTER && !ORDER.includes(id))] : ORDER;
     const root = svg('svg', { viewBox: '0 0 240 240', role: opts.label ? 'img' : 'presentation' });
     if (opts.label) root.setAttribute('aria-label', opts.label);
     const g = svg('g', {});
     if (opts.shaking) g.setAttribute('class', 'shaking');
-    g.append(svg('circle', { cx: 120, cy: 120, r: 108, class: 'sieve-mesh' }));
-    g.append(svg('circle', { cx: 120, cy: 120, r: 111, class: 'sieve-rim' }));
-    const holes = [[CENTER, 120, 120, 13]];
-    INNER.forEach((id, i) => {
-      const a = (i / INNER.length) * Math.PI * 2 - Math.PI / 2;
-      holes.push([id, 120 + 46 * Math.cos(a), 120 + 46 * Math.sin(a), 11]);
-    });
-    OUTER.forEach((id, i) => {
-      const a = (i / OUTER.length) * Math.PI * 2 - Math.PI / 2 + Math.PI / OUTER.length;
-      holes.push([id, 120 + 86 * Math.cos(a), 120 + 86 * Math.sin(a), 9.5]);
+    g.append(svg('circle', { cx: 120, cy: 120, r: 112, class: 'sieve-mesh' }));
+    g.append(svg('circle', { cx: 120, cy: 120, r: 115, class: 'sieve-rim' }));
+    const holes = [[CENTER, 120, 120, 12]];
+    let i = 0;
+    for (const ring of RINGS) {
+      const slice = ids.slice(i, i + ring.n);
+      slice.forEach((id, k) => {
+        const a = (k / ring.n) * Math.PI * 2 - Math.PI / 2 + (RINGS.indexOf(ring) % 2 ? Math.PI / ring.n : 0);
+        holes.push([id, 120 + ring.r * Math.cos(a), 120 + ring.r * Math.sin(a), ring.hr]);
+      });
+      i += ring.n;
+    }
+    // Any remaining checks beyond the rings go in one more outer ring.
+    const rest = ids.slice(i);
+    rest.forEach((id, k) => {
+      const a = (k / rest.length) * Math.PI * 2 - Math.PI / 2 + Math.PI / rest.length;
+      holes.push([id, 120 + 99 * Math.cos(a), 120 + 99 * Math.sin(a), 7]);
     });
     holes.forEach(([id, x, y, r], i) => {
       const c = byId.get(id);
@@ -77,7 +94,8 @@
   let STEPS = [
     { id: 'connect', label: 'Reaching the site' }, { id: 'https', label: 'HTTPS and redirects' }, { id: 'pages', label: 'Reading pages' },
     { id: 'code', label: 'Checking the code the pages load' }, { id: 'tls', label: 'Encryption and post-quantum' }, { id: 'dns', label: 'Domain and email records' },
-    { id: 'subdomains', label: 'Subdomains' }, { id: 'libraries', label: 'Known vulnerabilities in libraries' }, { id: 'report', label: 'Writing the report' },
+    { id: 'subdomains', label: 'Subdomains' }, { id: 'libraries', label: 'Known vulnerabilities in libraries' },
+    { id: 'threats', label: 'Malware, phishing and wallet safety' }, { id: 'report', label: 'Writing the report' },
   ];
   fetch('/api/steps').then((r) => (r.ok ? r.json() : null)).then((s) => { if (Array.isArray(s)) STEPS = s; }).catch(() => {});
 
@@ -298,7 +316,7 @@
       section('fixes', toFix.length ? `Fix these first (${toFix.length})` : 'Nothing to fix',
         toFix.length
           ? [h('p', { class: 'section-intro' }, 'In order of importance. Each problem is listed once, however many pages it affects. Open one to see why it matters and how to fix it.'), h('ol', { class: 'fixes' }, toFix.map((f) => fixItem(f, r)))]
-          : h('p', { class: 'section-intro' }, 'None of the 27 checks found a problem. Keep software updated and run a scan again after big changes.')),
+          : h('p', { class: 'section-intro' }, `None of the ${r.checks.length} checks found a problem. Keep software updated and run a scan again after big changes.`)),
     );
     if (notes.length) {
       el.append(section('notes', 'Worth knowing',
@@ -374,6 +392,21 @@
           ['DNSSEC', d.dnssec ? 'on' : 'off'],
           ['CAA', d.caa.length ? d.caa.join(', ') : 'none'],
         ])));
+    }
+    if (r.registration) {
+      const reg = r.registration;
+      el.append(section('registration', 'Domain registration',
+        facts([
+          ['Registrar', reg.registrar || 'not shown'],
+          ['Registered', reg.registered ? fmtDate(reg.registered) : 'unknown'],
+          ['Expires', reg.expires ? fmtDate(reg.expires) : 'unknown'],
+          ['Transfer lock', reg.locked ? 'on' : 'off'],
+        ])));
+    }
+    if (r.wallet && r.wallet.connects) {
+      el.append(section('wallet', 'Wallet connection',
+        h('p', { class: 'section-intro' }, 'This site connects crypto wallets. That makes it a target: most attacks on dapps work by slipping bad code into the page, so where the wallet code comes from matters.'),
+        h('ul', { class: 'plain-list' }, r.wallet.stack.map((w) => h('li', {}, h('strong', {}, w.name), w.version ? ` ${w.version}` : '', ': ', w.how.map((x) => ({ bundled: 'bundled with the site', 'cdn-pinned': 'from a CDN, fixed version', 'cdn-pinned-sri': 'from a CDN, fixed version with integrity check', 'cdn-floating': 'from a CDN, no fixed version' })[x] || x).join('; '))))));
     }
     const sub = r.subdomains;
     if (sub && sub.names.length) {

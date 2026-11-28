@@ -48,17 +48,34 @@ It reads a site the way any visitor's browser does: up to 20 pages found from th
 | Page content | mixed content, forms posting over http://, CDN scripts without an integrity check |
 | Code the pages load | Supabase service keys, cloud and payment keys, private keys and seed phrases in public JavaScript; libraries with published vulnerabilities, looked up in the [OSV](https://osv.dev) database |
 | Domain and email | SPF, DMARC, DNSSEC, CAA, and subdomains (from certificate transparency logs) whose DNS points at a name that no longer exists |
-| Owner checks (2) | Files that should be private, and database tables anyone can read |
+| Malware and phishing | the site and every script, frame and link it loads checked against public phishing and malware lists; scripts from the polyfill.io network; signs of a hacked site (invisible frames, keyword-stuffed hidden links, obfuscated loaders, code after the page, hidden or conditional redirects); code hidden in a blockchain contract (EtherHiding); fake "verify you are human" pages that copy a command to the clipboard (ClickFix); address-swapping malware; card skimmers; in-browser miners; look-alike brand addresses |
+| Wallet safety | which wallet connection stack the site uses (WalletConnect/Reown, wagmi, RainbowKit, Ledger Connect Kit, Solana adapter, ethers, viem and others); library versions published by attackers (Ledger Connect Kit Dec 2023, Solana web3.js, Lottie Player, the September 2025 npm packages); wallet code loaded from a CDN without a fixed version or integrity check; drainer patterns and reporting to Telegram or Discord; pages that ask for a recovery phrase; a dapp with no script-src policy |
+| Domain registration | transfer lock, expiry, and a wallet-connecting site on a domain registered days ago (read from RDAP) |
+| Owner checks (3) | Files that should be private, database tables anyone can read, and a harmless upload test |
 
-**Owner checks.** Two more checks run only for the site's owner: files that should never be public (`.env`, the `.git` folder, `wp-config.php` backups, SQL dumps, backup archives, private keys, `.htpasswd`, debug logs and info pages, WordPress user listing), and databases anyone can read: Supabase tables reachable with the public key in the site code, and open Firebase Realtime Databases. Each file is recognised by its content, not just by a 200 answer, so sites that answer every address with a page do not produce false alarms. Tables are asked only for their row count (a `HEAD` request), so no row is ever downloaded, and the report never contains file contents: only the names of the settings an exposed `.env` holds.
+**Owner checks.** Three more checks run only for the site's owner: files that should never be public (`.env`, the `.git` folder, `wp-config.php` backups, SQL dumps, backup archives, private keys, `.htpasswd`, debug logs and info pages, WordPress user listing); databases anyone can read (Supabase tables reachable with the public key in the site code, open Firebase Realtime Databases); and, when asked, an upload test. Each file is recognised by its content, not just by a 200 answer, so sites that answer every address with a page do not produce false alarms. Tables are asked only for their row count (a `HEAD` request), so no row is ever downloaded, and the report never contains file contents: only the names of the settings an exposed `.env` holds.
 
-On the web page, the owner proves the domain is theirs with a TXT record at `_vaglio.<domain>` (the page shows the exact value). On the command line, `vaglio site <address> --deep` runs them directly: use it only on sites you own or are allowed to test.
+**Upload test** (`--upload`, owner only). For each form that already accepts files, vaglio uploads a few clearly-labelled, harmless probe files and checks what the server does with them: whether a script file runs, whether an uploaded HTML or SVG is served from your domain, whether the folder lists its files. The probe files do nothing when run except print a marker, so the test tells "executed" from "served as text" without any effect on the server. Everyone else gets a passive list of which forms accept uploads and what to check by hand.
+
+On the web page, the owner proves the domain is theirs with a TXT record at `_vaglio.<domain>` (the page shows the exact value); add `?upload=1` for the upload test. On the command line, `vaglio site <address> --deep` runs the owner checks and `--upload` adds the upload test: use them only on sites you own or are allowed to test.
 
 Each problem is reported once, however many pages share it, and the score counts fixes, not pages. Header fixes come as one block for the platform the site runs on (Apache/LiteSpeed, nginx, Cloudflare, Netlify, Vercel, Express), and missing DNS records come ready to add.
 
 **Score.** 100 minus 35 per critical, 15 per high, 6 per medium and 2 per low problem (lows count for 10 at most). A is 90 or more, B 75, C 60, D 40. Any critical problem means F; any high problem caps the grade at C. Notes do not count.
 
-**What leaves the server.** The requests a visitor's browser would make to the site; DNS lookups through dns.google (Cloudflare as fallback); one query to crt.sh (Cert Spotter as fallback) for subdomains; library names and versions to osv.dev. If `ANTHROPIC_API_KEY` is set, the finding titles (never page content or anything found in the code) go to Claude for the summary paragraph.
+**What leaves the server.** The requests a visitor's browser would make to the site; DNS lookups through dns.google (Cloudflare as fallback); one query to crt.sh (Cert Spotter as fallback) for subdomains; library names and versions to osv.dev; the domain to rdap.org; and the public phishing/malware lists, downloaded once a day and kept on disk (only domain names are compared against them — nothing about the scanned site is sent to the list publishers). If `ANTHROPIC_API_KEY` is set, the finding titles (never page content or anything found in the code) go to Claude for the summary paragraph.
+
+Two optional services receive the host names being checked, so they run only when you set a free key: URLhaus (`VAGLIO_ABUSECH_KEY`, from [abuse.ch](https://auth.abuse.ch/)) and Google Safe Browsing (`VAGLIO_SAFE_BROWSING_KEY`).
+
+**Phishing and malware lists used:** [MetaMask eth-phishing-detect](https://github.com/MetaMask/eth-phishing-detect), [ScamSniffer](https://github.com/scamsniffer/scam-database), [Polkadot{.js}](https://github.com/polkadot-js/phishing) and [OpenPhish](https://openphish.com). A single bad page on a shared host (Google Docs, GitHub, a `pages.dev` customer) never taints the whole platform, and an allowlist entry always wins.
+
+### Watching a site over time
+
+```sh
+vaglio watch https://your-dapp.example --state watch.json --telegram <token:chat>
+```
+
+`watch` scans the site, compares the result with the last scan it saved, and exits non-zero (and alerts, if you gave it a `--webhook` or `--telegram`) when something worth waking up for changes: a new third-party script appears, the wallet connector or its version changes, a new serious finding shows up, the site lands on a blocklist, or the grade drops. Run it from cron or from GitHub Actions — a ready-made daily workflow is in [`.github/workflows/watch.example.yml`](.github/workflows/watch.example.yml). This is how most front-end attacks on crypto sites are caught: a script nobody added suddenly turns up.
 
 ### Running the web page
 
@@ -193,11 +210,10 @@ Tell its authors privately first and give them time to fix it. Publishing a leak
 ## Roadmap
 
 - Download an extension by its store ID
-- SARIF and CBOM (CycloneDX) output, so results plug into existing security tooling
+- CBOM (CycloneDX) output alongside SARIF, so results plug into existing security tooling
 - Follow values across functions for the JavaScript checks
 - Plug-in point for smart-contract analysers
-- Website check: a headless-browser layer to see scripts added at run time
-- A nightly public table of post-quantum readiness for exchanges, wallets and banks
+- Website check: a headless-browser layer to see scripts added at run time, and to serve a page as a phone visitor arriving from a search engine (to catch cloaked redirects)
 - Cloud checks you run with your own read-only credentials: public buckets, who can read signing keys
 
 ## Development

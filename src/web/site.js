@@ -10,7 +10,11 @@ const { checkDomain } = require('../tls');
 const { inspectFile } = require('../scan');
 const { secrets } = require('../rules/secrets');
 const { rank } = require('../util');
-const { probeFiles, findSupabase, probeSupabase, probeFirebase } = require('./deep');
+const { probeFiles, findSupabase, probeSupabase, probeFirebase, probeUploads } = require('./deep');
+const { malware } = require('../rules/malware');
+const T = require('./threats');
+const { loadIntel } = require('./intel');
+const { getRaw } = require('./net');
 const pkg = require('../../package.json');
 
 class ScanError extends Error {}
@@ -30,6 +34,7 @@ const STEPS = [
   ['dns', 'Domain and email records'],
   ['subdomains', 'Subdomains'],
   ['libraries', 'Known vulnerabilities in libraries'],
+  ['threats', 'Malware, phishing and wallet safety'],
   ['owner', 'Owner checks: private files and open databases'],
   ['report', 'Writing the report'],
 ];
@@ -45,7 +50,8 @@ const SECTIONS = {
   mixed: 'Page content', forms: 'Page content', sri: 'Page content',
   'service-keys': 'Code', secrets: 'Code', libraries: 'Code',
   spf: 'Domain and email', dmarc: 'Domain and email', dnssec: 'Domain and email', caa: 'Domain and email', subdomains: 'Domain and email',
-  'exposed-files': 'Owner checks', 'open-database': 'Owner checks',
+  'exposed-files': 'Owner checks', 'open-database': 'Owner checks', uploads: 'Owner checks',
+  blocklists: 'Malware and phishing', lookalike: 'Malware and phishing', injected: 'Malware and phishing', redirects: 'Malware and phishing', drainer: 'Wallet safety', wallet: 'Wallet safety', registrar: 'Domain and email',
 };
 const SENSITIVE_TABLE = /user|profile|account|customer|client|order|payment|invoice|message|chat|lead|contact|email|subscriber|wallet|transaction|admin|session|token|secret|key|booking|patient|address|phone|document|file|application|member|employee|salary|card/i;
 
@@ -199,6 +205,14 @@ async function scanSite(input, opts = {}) {
   const apex = target.isIp ? null : siteHostname.replace(/^www\./, '');
   const isHttps = finalUrl.protocol === 'https:';
   const sameSite = (h) => h === siteHostname || (apex && (h === apex || h.endsWith(`.${apex}`)));
+  const hostFromUrl = (u) => {
+    try {
+      return new URL(u).hostname.toLowerCase();
+    } catch {
+      return null;
+    }
+  };
+  let report_rdap = null;
   step('connect', 'done', `${first.chain.length > 1 ? `redirected to ${finalUrl.href}` : finalUrl.href}`);
 
   // 2. https
@@ -372,17 +386,30 @@ async function scanSite(input, opts = {}) {
     }
   });
   const codeKeys = new Set();
-  const inspect = (path, text) =>
+  const malwareKeys = new Set();
+  const homeText = pages.map((p) => p.html).join('\n').slice(0, 200000);
+  const inspect = (path, text, small) =>
     inspectFile({ path, text, binary: false, size: text.length }, (file, add) => {
       secrets(file, add);
       C.platformRule(file, add);
+      malware(file, add, { site: true, small, pageText: homeText });
     });
-  for (const src of [...pages.map((p) => ({ url: p.url, text: p.html })), ...assets]) {
-    for (const f of inspect(src.url, src.text)) {
+  const codeSources = [...pages.map((p) => ({ url: p.url, text: p.html, page: true })), ...assets];
+  for (const p of pages) for (const s of p.info.scripts) if (s.inline && s.inline.trim()) codeSources.push({ url: p.url, text: s.inline, small: true });
+  for (const src of codeSources) {
+    for (const f of inspect(src.url, src.text, src.small)) {
       if (f.softened) continue;
+      const ev = { where: src.url, text: f.snippet || f.title };
+      if (f.category === 'malware') {
+        if (f._key && malwareKeys.has(f._key)) continue;
+        if (f._key) malwareKeys.add(f._key);
+        else if (malwareKeys.has(f.id)) continue;
+        else malwareKeys.add(f.id);
+        addIssue(f.id, { where: src.url, severity: f.severity, title: f.title, detail: f.detail, fix: f.fix, evidence: { ...ev } });
+        continue;
+      }
       if (f._key && codeKeys.has(f._key)) continue;
       if (f._key) codeKeys.add(f._key);
-      const ev = { where: src.url, text: f.snippet || f.title };
       if (f.category === 'platform') addIssue(f.id, { where: src.url, evidence: { ...ev, label: f.title } });
       else if (f.id === 'google-api-key') addIssue('public-firebase-key', { where: src.url, evidence: { ...ev, label: 'Google API key' } });
       else if (C.SECRET_MAP[f.id]) addIssue('secret-in-code', { where: src.url, severity: C.SECRET_MAP[f.id], evidence: { ...ev, label: f.title } });
@@ -607,6 +634,134 @@ async function scanSite(input, opts = {}) {
     step('libraries', libList.length ? 'skip' : 'done', libList.length ? null : 'none identified');
   }
 
+  // 8b. malware, phishing lists, wallet safety, look-alike and domain registration
+  step('threats', 'start');
+  const codeTexts = [
+    ...pages.map((p) => ({ url: p.url, text: p.html })),
+    ...assets.map((a) => ({ url: a.url, text: a.text, external: !sameSite(hostFromUrl(a.url)) })),
+  ];
+  for (const p of pages) for (const s of p.info.scripts) if (s.inline && s.inline.trim()) codeTexts.push({ url: p.url, text: s.inline });
+
+  // Hosts to compare against the public lists: the site, and everything the pages pull in.
+  const resourceHosts = new Map(); // host -> { kinds:Set, where }
+  const linkHosts = new Map();
+  for (const p of pages) {
+    const add = (map, kind, u) => {
+      const h = hostFromUrl(u);
+      if (!h || sameSite(h)) return;
+      const e = map.get(h) || { host: h, kinds: new Set(), where: u };
+      e.kinds.add(kind);
+      map.set(h, e);
+    };
+    for (const s of p.info.scripts) if (s.url) add(resourceHosts, 'script', s.url);
+    for (const f of p.info.frames) add(resourceHosts, 'frame', f.url);
+    for (const l of p.info.links) add(linkHosts, 'link', l);
+  }
+
+  let intel = null;
+  try {
+    intel = opts.intel || (await loadIntel({ fetchText: opts.fetchText, env: opts.env, cacheDir: opts.intelDir, fetchJson: opts.fetchJson ? (u, o) => opts.fetchJson(u, o || {}) : undefined }));
+  } catch {
+    /* lists unavailable: the rest of this phase still runs */
+  }
+  if (intel) {
+    evaluated.add('blocklists');
+    const self = intel.lookup(siteHostname) || (apex && intel.lookup(apex));
+    if (self) addIssue('site-listed', { where: siteHostname, evidence: { text: `Listed by: ${self.lists.join(', ')}${self.matched !== siteHostname ? ` (as ${self.matched})` : ''}` } });
+    for (const { host, kinds, where } of resourceHosts.values()) {
+      const hit = intel.lookup(host);
+      if (hit) addIssue('listed-resource', { where, evidence: { text: `${[...kinds].join(' and ')} from ${host}, listed by ${hit.lists.join(', ')}` } });
+    }
+    let listedLinks = 0;
+    for (const { host } of linkHosts.values()) if (intel.lookup(host)) listedLinks++;
+    if (listedLinks) addIssue('listed-link', { where: siteHostname, evidence: { text: `${listedLinks} link${listedLinks === 1 ? '' : 's'} to listed domain${listedLinks === 1 ? '' : 's'}` } });
+    // Optional keyed services (URLhaus, Safe Browsing): only run when a key is set.
+    if (intel.remote && intel.remote.length) {
+      const hosts = [siteHostname, ...resourceHosts.keys()].slice(0, 50);
+      for (const svc of intel.remote) {
+        try {
+          for (const hit of await svc.run(hosts)) {
+            const id = hit.host === siteHostname ? 'site-listed' : 'listed-resource';
+            addIssue(id, { where: hit.host, evidence: { text: `${hit.list}: ${hit.threat || `${hit.online} active malware URL${hit.online === 1 ? '' : 's'}`}` } });
+          }
+        } catch {
+          /* service skipped */
+        }
+      }
+    }
+  } else limits.push('Public phishing and malware lists could not be loaded, so that check was skipped.');
+
+  // Scripts from the polyfill.io / Funnull network.
+  for (const { host, where } of resourceHosts.values()) if (T.badScriptHost(host)) addIssue('bad-cdn', { where, evidence: { text: host } });
+  evaluated.add('injected');
+  evaluated.add('redirects');
+
+  // Hacked-site signs in each page's markup.
+  for (const p of okPages) {
+    for (const s of T.pageSigns(p, sameSite)) {
+      addIssue(s.id, { where: p.url, severity: s.severity, evidence: { where: p.url, text: s.evidence } });
+    }
+  }
+
+  // Look-alike of a well-known brand (skip the site's own apex and plain sameSite).
+  evaluated.add('lookalike');
+  const look = apex ? T.lookalike(siteHostname, opts.extraBrands) : null;
+  if (look && look.level === 'strong') addIssue('lookalike-domain', { where: siteHostname, detail: `The address ${siteHostname} resembles ${look.brand} (${look.how}). Scam sites copy well-known names to fool visitors into connecting wallets or signing in. This may be a coincidence or a legitimate related site.`, evidence: { text: `${siteHostname} vs ${look.brand}` } });
+
+  // Wallet connection stack and how it is loaded.
+  const ownScriptTags = [];
+  for (const p of pages) for (const s of p.info.scripts) if (s.url) ownScriptTags.push(s);
+  const wallet = T.walletStack(codeTexts, ownScriptTags);
+  const connectsWallets = wallet.stack.length > 0;
+  for (const w of wallet.stack) {
+    const bad = w.version && require('../rules/malware').knownBad(w.pkg, w.version);
+    if (bad) addIssue('malicious-library', { where: w.name, severity: 'critical', title: `${w.name} ${w.version} is a version published by attackers`, detail: `This exact version carried a wallet drainer or key stealer (${bad.what}). Any visitor who used the site while it was live may have lost funds.`, fix: `Update ${w.pkg} to a safe version immediately, rebuild, redeploy, purge CDN caches, and warn your users.`, evidence: { text: `${w.pkg}@${w.version}` } });
+    if (w.how.includes('cdn-floating')) addIssue('wallet-cdn-unpinned', { where: w.name, evidence: { text: `${w.name} from ${[...w.where][0]}` } });
+  }
+  for (const rl of wallet.runtimeLoads) addIssue('wallet-runtime-cdn', { where: rl.lib, evidence: { where: rl.where, text: rl.url } });
+  if (connectsWallets) {
+    evaluated.add('wallet');
+    // A dapp with no script-src policy is the usual way front-end drainers get injected.
+    const cspOk = okPages.some((p) => {
+      const d = C.parseCsp(p.headers['content-security-policy'] || '');
+      return d['script-src'] || d['script-src-elem'] || d['default-src'];
+    });
+    if (!cspOk && isHttps) addIssue('dapp-no-csp', { where: siteHostname });
+    if (wallet.stack.some((w) => ['walletconnect', 'reown'].includes(w.id))) addIssue('walletconnect-domains', { where: siteHostname });
+  }
+  // Floating-version public-CDN scripts (any library, not only wallets).
+  for (const f of T.floatingCdnScripts(ownScriptTags)) addIssue('cdn-floating', { where: f.url, evidence: { text: `${f.name}${f.requested ? `@${f.requested}` : ' (no version)'}` } });
+
+  // Domain registration (RDAP). Only for real domains, and best-effort.
+  if (apex && !opts.skipRegistrar) {
+    try {
+      const rd = T.rdapInfo(await getJson(`https://rdap.org/domain/${encodeURIComponent(apex)}`, { timeoutMs: 12000, maxBytes: 1024 * 1024 }));
+      if (rd) {
+        evaluated.add('registrar');
+        report_rdap = rd;
+        if (!rd.locked) addIssue('domain-unlocked', { where: apex });
+        if (rd.expires) {
+          const days = Math.round((Date.parse(rd.expires) - Date.now()) / 86400000);
+          if (days >= 0 && days < 30) addIssue('domain-expiring', { where: apex, evidence: { text: `Expires ${rd.expires.slice(0, 10)} (${days} days)` } });
+        }
+        if (rd.registered && connectsWallets) {
+          const ageDays = Math.round((Date.now() - Date.parse(rd.registered)) / 86400000);
+          if (ageDays >= 0 && ageDays < 45) addIssue('domain-new-wallet', { where: apex, evidence: { text: `Registered ${rd.registered.slice(0, 10)} (${ageDays} days ago)` } });
+        }
+      }
+    } catch {
+      limits.push('The domain registration (RDAP) could not be checked.');
+    }
+  }
+  // Forms that accept file uploads (listed for everyone; the active test is an owner check).
+  const uploadForms = [];
+  for (const p of okPages) for (const f of p.info.forms) if (f.files && f.files.length) uploadForms.push({ page: p.url, action: f.action, files: f.files, enctype: f.enctype, fields: f.fields, captcha: f.captcha, method: f.method });
+  if (uploadForms.length && !opts.deep) {
+    addIssue('upload-forms', { where: uploadForms[0].page, evidence: uploadForms.slice(0, 5).map((u) => ({ text: `${u.files.map((x) => x.name || 'file').join(', ')}${u.files[0].accept ? ` (accepts ${u.files[0].accept})` : ''} on ${u.page}` })) });
+    evaluated.add('uploads');
+  }
+  step('threats', 'done', connectsWallets ? 'wallet connection found' : null);
+
   // 9. owner checks
   if (opts.deep) {
     step('owner', 'start');
@@ -630,6 +785,20 @@ async function scanSite(input, opts = {}) {
     const fb = await probeFirebase(texts, req, opts.firebaseUrlFor);
     for (const o of fb.open) addIssue('open-firebase-rtdb', { where: o.url, evidence: { text: `${o.url}: ${o.keys} top-level entries readable without signing in` } });
     evaluated.add('open-database');
+
+    // Upload test: only when the owner opted in (deep + a separate consent flag), and only on forms
+    // that already accept files. Each form gets harmless, clearly-labelled probe files.
+    if (opts.uploadTest && uploadForms.length) {
+      evaluated.add('uploads');
+      for (const form of uploadForms.slice(0, 3)) {
+        const r = await probeUploads(form, finalUrl.origin, { req, follow, origin: finalUrl.origin, sameSite });
+        for (const o of r.findings) addIssue(o.id, { where: o.where || form.action || form.page, severity: o.severity, evidence: { text: o.text } });
+      }
+    } else if (uploadForms.length) {
+      addIssue('upload-forms', { where: uploadForms[0].page, evidence: uploadForms.slice(0, 5).map((u) => ({ text: `${u.files.map((x) => x.name || 'file').join(', ')}${u.files[0].accept ? ` (accepts ${u.files[0].accept})` : ''} on ${u.page}` })) });
+      evaluated.add('uploads');
+      limits.push('Upload forms were listed but not tested. Add &upload=1 when running the owner check to try a harmless test upload.');
+    }
     step('owner', 'done', `${sb.projects.length + fb.checked ? `${sb.projects.length} Supabase project${sb.projects.length === 1 ? '' : 's'}, ${fb.checked} Firebase database${fb.checked === 1 ? '' : 's'} checked` : 'no database keys in the code'}`);
   } else step('owner', 'skip', 'for verified owners');
 
@@ -721,7 +890,10 @@ async function scanSite(input, opts = {}) {
       ? { protocols: tlsResult.protocols, negotiated: tlsResult.negotiated, postQuantum: tlsResult.postQuantum, certificate: tlsResult.certificate, trusted: tlsResult.trusted }
       : null,
     dns: dnsInfo,
+    registration: report_rdap,
     subdomains: subInfo,
+    wallet: { connects: connectsWallets, stack: wallet.stack.map((w) => ({ id: w.id, name: w.name, version: w.version, how: w.how })) },
+    intelSources: intel ? intel.status : null,
     libraries: libList.map((l) => ({ name: libLabel(l.name), package: l.name, version: l.version, bundledBy: l.bundledBy, vulns: l.vulns || null, where: [...l.where].slice(0, 3) })),
     thirdParties: [...third.values()]
       .map((t) => ({ domain: t.domain, name: t.name, kinds: [...t.kinds], pages: t.pages.size }))

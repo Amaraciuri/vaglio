@@ -1,0 +1,41 @@
+# Daily watch for a live site: alerts you when a script, the wallet connector, the grade or a
+# serious finding changes between scans. Copy this to .github/workflows/watch.yml, set SITE, and
+# add a VAGLIO_TELEGRAM or VAGLIO_WEBHOOK secret for alerts.
+#
+# It keeps the last scan in the workflow's cache, so each run compares against the one before.
+name: vaglio watch
+on:
+  schedule:
+    - cron: '17 6 * * *' # every day; pick any minute
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    env:
+      SITE: https://example.com # the site to watch
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: Amaraciuri/vaglio
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Restore the previous scan so changes can be compared.
+      - uses: actions/cache@v4
+        with:
+          path: .vaglio-watch.json
+          key: vaglio-watch-${{ hashFiles('.github/workflows/watch.yml') }}-${{ github.run_id }}
+          restore-keys: vaglio-watch-${{ hashFiles('.github/workflows/watch.yml') }}-
+      - name: Scan and compare
+        run: |
+          node bin/vaglio.js watch "$SITE" \
+            --state .vaglio-watch.json \
+            ${VAGLIO_TELEGRAM:+--telegram "$VAGLIO_TELEGRAM"} \
+            ${VAGLIO_WEBHOOK:+--webhook "$VAGLIO_WEBHOOK"}
+        env:
+          VAGLIO_TELEGRAM: ${{ secrets.VAGLIO_TELEGRAM }}
+          VAGLIO_WEBHOOK: ${{ secrets.VAGLIO_WEBHOOK }}

@@ -85,8 +85,13 @@ function readPage(html, baseUrl) {
     .filter((t) => /(^|\s)stylesheet(\s|$)/i.test(t.attrs.rel || ''))
     .map((t) => ({ url: (resolve(t.attrs.href, base) || {}).href, integrity: t.attrs.integrity || null, at: t.at }))
     .filter((s) => s.url);
+  const tiny = (v) => v !== undefined && /^\s*[01](px)?\s*$/i.test(v);
   const frames = ['iframe', 'frame', 'embed', 'object']
-    .flatMap((n) => tags(clean, n).map((t) => ({ url: (resolve(t.attrs.src || t.attrs.data, base) || {}).href, at: t.at })))
+    .flatMap((n) => tags(clean, n).map((t) => ({
+      url: (resolve(t.attrs.src || t.attrs.data, base) || {}).href,
+      at: t.at,
+      hidden: t.attrs.hidden !== undefined || tiny(t.attrs.width) || tiny(t.attrs.height) || /display\s*:\s*none|visibility\s*:\s*hidden|(?:width|height)\s*:\s*[01]px|opacity\s*:\s*0(?:\.0+)?\s*(?:;|$)/i.test(t.attrs.style || ''),
+    })))
     .filter((f) => f.url);
   const media = ['img', 'audio', 'video', 'source']
     .flatMap((n) => tags(clean, n).map((t) => ({ url: (resolve(t.attrs.src, base) || {}).href, at: t.at })))
@@ -97,13 +102,43 @@ function readPage(html, baseUrl) {
   while ((m = formRe.exec(clean))) {
     const a = attrs(`<form${m[1]}>`);
     const action = a.action ? resolve(a.action, base) : resolve(base, base);
+    const inner = m[2].slice(0, 20000);
+    const fields = [];
+    for (const t of [...tags(inner, 'input'), ...tags(inner, 'textarea').map((x) => ({ ...x, attrs: { ...x.attrs, type: 'textarea' } })), ...tags(inner, 'select').map((x) => ({ ...x, attrs: { ...x.attrs, type: 'select' } }))]) {
+      fields.push({
+        name: t.attrs.name || null,
+        type: (t.attrs.type || 'text').toLowerCase(),
+        value: t.attrs.value ?? null,
+        accept: t.attrs.accept ?? null,
+        required: t.attrs.required !== undefined,
+        placeholder: t.attrs.placeholder || null,
+      });
+      if (fields.length >= 60) break;
+    }
+    // First option of each select, so a test submission can pick a valid value.
+    for (const sel of inner.matchAll(/<select\b([^>]*)>([\s\S]*?)<\/select\s*>/gi)) {
+      const name = attrs(`<select${sel[1]}>`).name;
+      const opt = /<option\b[^>]*>([^<]*)/i.exec(sel[2]);
+      const f = fields.find((x) => x.type === 'select' && x.name === name);
+      if (f && opt) f.value = attrs(opt[0]).value ?? opt[1].trim();
+    }
     forms.push({
       at: m.index,
       action: action ? action.href : null,
       method: (a.method || 'get').toLowerCase(),
-      password: /<input\b[^>]*type\s*=\s*["']?password/i.test(m[2]),
+      enctype: (a.enctype || '').toLowerCase() || null,
+      password: fields.some((f) => f.type === 'password'),
+      files: fields.filter((f) => f.type === 'file').map((f) => ({ name: f.name, accept: f.accept })),
+      fields,
+      captcha: /g-recaptcha|h-captcha|cf-turnstile|data-sitekey|friendly-captcha|frc-captcha/i.test(inner),
+      text: inner.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 1500),
     });
   }
+  const refresh = tags(clean, 'meta')
+    .filter((t) => (t.attrs['http-equiv'] || '').toLowerCase() === 'refresh')
+    .map((t) => (/url\s*=\s*['"]?([^'";\s]+)/i.exec(t.attrs.content || '') || [])[1])
+    .map((u) => (u ? (resolve(u, base) || {}).href : null))
+    .filter(Boolean);
 
   const metas = tags(clean, 'meta');
   const generator = (metas.find((t) => (t.attrs.name || '').toLowerCase() === 'generator') || {}).attrs;
@@ -118,6 +153,7 @@ function readPage(html, baseUrl) {
     frames,
     media,
     forms,
+    refresh,
     generator: generator ? generator.content || null : null,
   };
 }

@@ -183,9 +183,138 @@ async function probeFirebase(texts, req, urlFor) {
   return { checked: urls.size, open };
 }
 
+// ---------- upload test (owner only, extra consent) ----------
+// Builds a multipart/form-data body. files: [{ field, filename, type, content }], fields: [[name,value]].
+function multipart(fields, files) {
+  const boundary = `----vaglio${crypto.randomBytes(12).toString('hex')}`;
+  const parts = [];
+  for (const [name, value] of fields) parts.push(Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`));
+  for (const f of files) parts.push(Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${f.field}"; filename="${f.filename}"\r\nContent-Type: ${f.type}\r\n\r\n${f.content}\r\n`));
+  parts.push(Buffer.from(`--${boundary}--\r\n`));
+  return { body: Buffer.concat(parts), contentType: `multipart/form-data; boundary=${boundary}` };
+}
+
+// Harmless probe files. Each carries a unique marker so we can recognise it if served back. The
+// script probes do nothing when run except print their marker, so a page can tell "executed" from
+// "served as text" without any effect on the server.
+function probeSet() {
+  const tag = crypto.randomBytes(8).toString('hex');
+  const mark = `VAGLIO_${tag}`;
+  return {
+    tag,
+    mark,
+    // Each script probe prints its marker if run; if served as text, the raw "<?php" stays visible, so
+    // we can tell the two apart without the file ever doing anything.
+    files: [
+      { kind: 'txt', filename: `vaglio-${tag}.txt`, type: 'text/plain', content: `vaglio upload test ${mark}. Safe to delete.` },
+      { kind: 'php', filename: `vaglio-${tag}.php`, type: 'text/plain', content: `vaglio test <` + `?php echo "${mark}_RAN"; ?` + `>` },
+      { kind: 'html', filename: `vaglio-${tag}.html`, type: 'text/html', content: `<!doctype html><title>${mark}</title><body>${mark}_HTML</body>` },
+      { kind: 'svg', filename: `vaglio-${tag}.svg`, type: 'image/svg+xml', content: `<svg xmlns="http://www.w3.org/2000/svg"><text>${mark}_SVG</text></svg>` },
+      { kind: 'img', filename: `vaglio-${tag}.png.php`, type: 'image/png', content: `\x89PNG\r\n\x1a\n <` + `?php echo "${mark}_RAN2"; ?` + `>` },
+    ],
+  };
+}
+
+const UPLOAD_SKIP_FIELD = /^(csrf|xsrf|_token|authenticity_token|nonce|_wpnonce|captcha|g-recaptcha|h-captcha|cf-turnstile)/i;
+
+function fillValue(f) {
+  if (f.value) return f.value;
+  const n = `${f.name || ''} ${f.placeholder || ''}`.toLowerCase();
+  if (f.type === 'email' || /e-?mail/.test(n)) return 'vaglio-test@example.com';
+  if (f.type === 'tel' || /phone|tel/.test(n)) return '+10000000000';
+  if (f.type === 'number' || f.type === 'range') return '1';
+  if (f.type === 'url' || /website|url/.test(n)) return 'https://example.com';
+  if (f.type === 'checkbox' || f.type === 'radio') return f.value || 'on';
+  if (/name/.test(n)) return 'Vaglio Test';
+  if (/message|comment|body|content/.test(n)) return 'vaglio upload test';
+  return 'vaglio';
+}
+
+// Uploads the harmless probes to one form and reports what the server did with them. Never uploads
+// to a cross-site action, and gives up quietly if the server rejects or the file cannot be located.
+async function probeUploads(form, origin, ctx) {
+  const { req, follow } = ctx;
+  const findings = [];
+  let actionUrl;
+  try {
+    actionUrl = new URL(form.action || form.page, form.page);
+  } catch {
+    return { findings };
+  }
+  if (!ctx.sameSite(actionUrl.hostname.toLowerCase())) return { findings }; // never submit to someone else's endpoint
+  if (form.method !== 'post') return { findings };
+
+  const set = probeSet();
+  const fileField = form.files[0].name || 'file';
+  const otherFields = (form.fields || [])
+    .filter((f) => f.name && !['file', 'submit', 'button', 'image', 'reset'].includes(f.type) && !UPLOAD_SKIP_FIELD.test(f.name))
+    .slice(0, 40)
+    .map((f) => [f.name, fillValue(f)]);
+
+  // One file per request, so a server that takes the first and rejects the rest is still measured.
+  const located = [];
+  for (const probe of set.files) {
+    const { body, contentType } = multipart(otherFields, [{ field: fileField, filename: probe.filename, type: probe.type, content: probe.content }]);
+    let res;
+    try {
+      res = await follow(actionUrl.href, { method: 'POST', body, headers: { 'content-type': contentType }, maxBytes: 512 * 1024, timeoutMs: 15000, maxRedirects: 2 });
+    } catch {
+      continue;
+    }
+    const text = res.body.toString('utf8');
+    // A URL in the response that points at our file (the common case: the server echoes the stored path).
+    let url = null;
+    const abs = new RegExp(`https?://[^\\s"'<>()]*vaglio-${set.tag}[\\w./-]*`, 'i').exec(text);
+    if (abs) url = abs[0];
+    else {
+      // A path anywhere in the response (quoted, after whitespace, in JSON): take the longest.
+      const paths = [...text.matchAll(new RegExp(`(/[\\w./-]*vaglio-${set.tag}[\\w./-]*)`, 'gi'))].map((m) => m[1]);
+      if (paths.length) url = new URL(paths.sort((a, b) => b.length - a.length)[0], actionUrl).href;
+    }
+    located.push({ probe, url, status: res.status });
+  }
+
+  // Try to fetch each located file and see how the server serves it.
+  let anyAccepted = false;
+  let anyLocated = false;
+  for (const { probe, url } of located) {
+    if (!url) continue;
+    anyLocated = true;
+    if (!ctx.sameSite(new URL(url).hostname.toLowerCase())) continue;
+    let r;
+    try {
+      r = await req(url, { maxBytes: 256 * 1024, timeoutMs: 10000, accept: '*/*' });
+    } catch {
+      continue;
+    }
+    if (r.status !== 200) continue;
+    anyAccepted = true;
+    const body = r.body.toString('utf8');
+    const ct = (r.headers['content-type'] || '').toLowerCase();
+    if (probe.kind === 'php' || probe.kind === 'img') {
+      const ran = body.includes(`${set.mark}_RAN`) && !/<\?php/.test(body);
+      if (ran) {
+        findings.push({ id: 'upload-executes', where: url, text: `The server ran the uploaded ${probe.kind === 'img' ? 'double-extension (.png.php)' : 'PHP'} file: it returned the executed marker, not the source.` });
+      } else if (/<\?php/.test(body) || body.includes(set.mark)) {
+        findings.push({ id: 'upload-source-public', where: url, text: `An uploaded ${probe.filename} is downloadable as source (the server did not run it, but it is in a public folder).` });
+      }
+    } else if (probe.kind === 'html' || probe.kind === 'svg') {
+      const inline = /text\/html|image\/svg/.test(ct) && !/attachment/i.test(r.headers['content-disposition'] || '');
+      if (inline && body.includes(set.mark)) findings.push({ id: 'upload-active-content', where: url, text: `An uploaded ${probe.kind.toUpperCase()} file is served as ${ct.split(';')[0]} from your domain, so its scripts run in your visitors’ browsers.` });
+    }
+  }
+  if (!findings.length) {
+    const acceptedKinds = located.filter((l) => l.status >= 200 && l.status < 400).map((l) => l.probe.kind);
+    const risky = acceptedKinds.filter((k) => ['php', 'html', 'svg', 'img'].includes(k));
+    if (anyLocated && anyAccepted) findings.push({ id: 'upload-accepted', severity: 'low', where: form.action || form.page, text: 'Test files were uploaded and are reachable, but vaglio could not confirm whether script types run. Check the server’s handling by hand.' });
+    else if (risky.length) findings.push({ id: 'upload-accepted', where: form.action || form.page, text: `The form did not refuse ${[...new Set(risky)].join(', ')} test file${risky.length === 1 ? '' : 's'}. vaglio could not find where they were stored, so it could not tell whether they can run.` });
+  }
+  return { findings, tag: set.tag, mark: set.mark };
+}
+
 // ---------- ownership ----------
 function verificationToken(secret, apex) {
   return `vaglio-verify=${crypto.createHmac('sha256', secret).update(String(apex).toLowerCase()).digest('hex').slice(0, 32)}`;
 }
 
-module.exports = { probeFiles, findSupabase, probeSupabase, probeFirebase, verificationToken, PROBES };
+module.exports = { probeFiles, findSupabase, probeSupabase, probeFirebase, probeUploads, verificationToken, PROBES };

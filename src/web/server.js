@@ -221,7 +221,8 @@ function createApp(options = {}) {
 
   async function handleScan(req, res, url) {
     const input = url.searchParams.get('url') || '';
-    const deep = url.searchParams.get('deep') === '1';
+    const uploadTest = url.searchParams.get('upload') === '1';
+    const deep = url.searchParams.get('deep') === '1' || uploadTest;
     const fresh = url.searchParams.get('fresh') === '1';
     res.writeHead(200, {
       ...SECURITY_HEADERS,
@@ -252,6 +253,7 @@ function createApp(options = {}) {
       emit('failed', { message: e instanceof ScanError ? e.message : 'That does not look like a website address.' });
       return finish();
     }
+    if (uploadTest) key += '#upload';
     const hit = cache.get(key);
     if (!fresh && hit && Date.now() - hit.at < cacheSeconds * 1000 && loadReport(hit.id)) {
       emit('done', { id: hit.id, cached: true });
@@ -279,8 +281,11 @@ function createApp(options = {}) {
       const report = await scanSite(input, {
         maxPages,
         ai,
+        intelDir: path.join(dataDir, 'intel'),
+        env,
         ...scanOptions,
         deep,
+        uploadTest,
         onProgress: (p) => emit('progress', p),
       });
       const id = saveReport(report);

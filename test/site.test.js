@@ -28,9 +28,16 @@ try {
   hasOpenssl = false;
 }
 
+const { fromLists } = require('../src/web/intel');
+// A small, fixed set of lists so the scan never reaches the real services during tests.
+const testIntel = (extra = {}) => fromLists([
+  { id: 'test', name: 'Test list', deny: ['evil-phish.example', 'bad-cdn-domain.example', ...(extra.deny || [])], allow: [] },
+]);
+
 const scanFixture = (site, extra = {}) =>
   scanSite(`localhost:${site.port}`, {
-    policy: LOCAL, ca: site.cert, httpPort: site.httpPort, resolver: F.mockResolver(), fetchJson: F.mockFetchJson(), ...extra,
+    policy: LOCAL, ca: site.cert, httpPort: site.httpPort, resolver: F.mockResolver(), fetchJson: F.mockFetchJson(),
+    intel: testIntel(), skipRegistrar: true, ...extra,
   });
 
 test('private and reserved addresses are refused', async () => {
@@ -95,7 +102,13 @@ test('page reading: scripts, forms, generator, entities', () => {
   assert.deepEqual(p.scripts.map((s) => s.url || 'inline'), ['https://site.org/a.js', 'inline']);
   assert.equal(p.scripts[0].integrity, 'sha384-x');
   assert.deepEqual(p.links, ['https://site.org/next?x=1&y=2']);
-  assert.deepEqual(p.forms, [{ at: p.forms[0].at, action: 'http://x.org/s', method: 'post', password: true }]);
+  assert.equal(p.forms.length, 1);
+  assert.equal(p.forms[0].action, 'http://x.org/s');
+  assert.equal(p.forms[0].method, 'post');
+  assert.equal(p.forms[0].password, true);
+  assert.deepEqual(p.forms[0].files, []);
+  assert.equal(p.forms[0].fields.length, 1);
+  assert.equal(p.forms[0].fields[0].type, 'password');
   assert.deepEqual(p.frames.map((f) => f.url), ['https://video.example/e']);
 });
 
@@ -179,7 +192,7 @@ test('full scan of a local site with typical problems', { skip: !hasOpenssl && '
   assert.equal(r.fixPlan.headers.preferred, 'apache');
   assert.match(r.fixPlan.headers.formats[0].code, /Header always set Strict-Transport-Security "max-age=31536000"/);
   assert.equal(r.fixPlan.dns.spf.value, 'v=spf1 -all');
-  assert.equal(r.checks.length, 29);
+  assert.equal(r.checks.length, 37);
   assert.equal(r.checks.find((c) => c.id === 'exposed-files').status, 'skip');
   assert.equal(r.checks.find((c) => c.id === 'service-keys').status, 'critical');
   assert.equal(r.checks.find((c) => c.id === 'tls13').status, 'pass');
