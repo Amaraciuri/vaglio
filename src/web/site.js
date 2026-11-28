@@ -766,7 +766,7 @@ function ruleSummary(r) {
   else {
     parts.push(
       `Grade ${r.grade} (${r.score}/100). ${real.length} thing${real.length === 1 ? '' : 's'} to fix${
-        serious ? `, ${[r.counts.critical && `${r.counts.critical} critical`, r.counts.high && `${r.counts.high} high`].filter(Boolean).join(' and ')}` : ', none of them critical'
+        serious ? `, ${[r.counts.critical && `${r.counts.critical} critical`, r.counts.high && `${r.counts.high} high`].filter(Boolean).join(' and ')}` : real.length === 1 ? ', and it is not urgent' : ', none of them urgent'
       }.`,
     );
     parts.push(`The first fix: ${real[0].title}.`);
