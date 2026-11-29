@@ -20,7 +20,8 @@
   "scripts": {
     "start": "node bin/vaglio.js serve",
     "test": "node --test test/*.test.js",
-    "selfcheck": "node bin/vaglio.js scan . --fail-on high"
+    "selfcheck": "node bin/vaglio.js scan . --fail-on high",
+    "pages": "node scripts/build-pages.js"
   },
   "keywords": [
     "security",

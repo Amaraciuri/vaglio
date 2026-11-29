@@ -973,4 +973,4 @@ Write 2 or 3 short sentences in plain English: how the site is doing overall, th
   return text && text.length < 1200 ? text : null;
 }
 
-module.exports = { scanSite, normalizeTarget, parseRobots, ScanError, STEPS, ruleSummary };
+module.exports = { scanSite, normalizeTarget, parseRobots, ScanError, STEPS, SECTIONS, ruleSummary };

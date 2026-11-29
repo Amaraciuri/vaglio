@@ -217,3 +217,12 @@ test('hidden navigation is not spam, injected link farms are', () => {
   assert.equal(spam[0].id, 'spam-links');
   assert.equal(spam[0].severity, 'high');
 });
+
+test('a Telegram bot is suspicious in served code, normal in local code unless the token is written in it', () => {
+  const call = 'await fetch(`https://api.telegram.org/bot${cfg.token}/sendMessage`, { method: "POST" });';
+  assert.deepEqual(ids('alerts.js', call), []);
+  assert.ok(ids('alerts.js', call, { site: true }).includes('telegram-exfil'));
+  const hardcoded = 'fetch("https://api.telegram.org/bot123456789:AAFakeTokenFakeTokenFakeTokenFake00/sendMessage")';
+  const f = scan('alerts.js', hardcoded).find((x) => x.id === 'telegram-exfil');
+  assert.equal(f.severity, 'high');
+});

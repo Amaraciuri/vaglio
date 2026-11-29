@@ -4,9 +4,11 @@ A free, first-pass security check for code you ship, code you install, and websi
 
 *Vaglio* is Italian for a sieve, and for looking at something closely before you trust it.
 
+**What it checks and how to run it, in one page: [amaraciuri.github.io/vaglio](https://amaraciuri.github.io/vaglio/)**
+
 It comes in two parts:
 
-- **A website check** (`vaglio site`, or the web page from `vaglio serve`): 27 passive checks on any site, a grade, and the fixes in order, with ready-to-paste configuration for your host.
+- **A website check** (`vaglio site`, or the web page from `vaglio serve`): 37 checks on any site, from HTTPS and headers to injected malware, phishing lists and wallet drainers, a grade, and the fixes in order, with ready-to-paste configuration for your host.
 - **A code check** (`vaglio scan`, `vaglio extensions`): runs on your machine, on folders, apps and browser extensions, and sends nothing anywhere.
 
 The code check answers four questions:
@@ -221,6 +223,7 @@ Tell its authors privately first and give them time to fix it. Publishing a leak
 ```sh
 npm test          # fixtures are generated at run time
 npm run selfcheck # vaglio scans itself
+npm run pages     # rebuilds the GitHub Pages site in docs/ from the real check list and board data
 ```
 
 ## License

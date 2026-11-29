@@ -1,0 +1,156 @@
+{
+ "host": "volpatodavide.com",
+ "grade": "A",
+ "score": 98,
+ "scannedAt": "2026-11-29T06:48:30.114Z",
+ "checks": [
+  {
+   "id": "https",
+   "status": "pass"
+  },
+  {
+   "id": "redirect",
+   "status": "pass"
+  },
+  {
+   "id": "cert",
+   "status": "pass"
+  },
+  {
+   "id": "cert-expiry",
+   "status": "pass"
+  },
+  {
+   "id": "tls13",
+   "status": "pass"
+  },
+  {
+   "id": "legacy-tls",
+   "status": "pass"
+  },
+  {
+   "id": "pq",
+   "status": "pass"
+  },
+  {
+   "id": "hsts",
+   "status": "pass"
+  },
+  {
+   "id": "csp",
+   "status": "pass"
+  },
+  {
+   "id": "framing",
+   "status": "pass"
+  },
+  {
+   "id": "nosniff",
+   "status": "pass"
+  },
+  {
+   "id": "referrer",
+   "status": "pass"
+  },
+  {
+   "id": "permissions",
+   "status": "pass"
+  },
+  {
+   "id": "banner",
+   "status": "pass"
+  },
+  {
+   "id": "cookies",
+   "status": "pass"
+  },
+  {
+   "id": "cookies-httponly",
+   "status": "pass"
+  },
+  {
+   "id": "mixed",
+   "status": "pass"
+  },
+  {
+   "id": "forms",
+   "status": "pass"
+  },
+  {
+   "id": "sri",
+   "status": "pass"
+  },
+  {
+   "id": "service-keys",
+   "status": "pass"
+  },
+  {
+   "id": "secrets",
+   "status": "pass"
+  },
+  {
+   "id": "libraries",
+   "status": "pass"
+  },
+  {
+   "id": "spf",
+   "status": "pass"
+  },
+  {
+   "id": "dmarc",
+   "status": "low"
+  },
+  {
+   "id": "dnssec",
+   "status": "note"
+  },
+  {
+   "id": "caa",
+   "status": "pass"
+  },
+  {
+   "id": "subdomains",
+   "status": "pass"
+  },
+  {
+   "id": "exposed-files",
+   "status": "skip"
+  },
+  {
+   "id": "open-database",
+   "status": "skip"
+  },
+  {
+   "id": "blocklists",
+   "status": "pass"
+  },
+  {
+   "id": "lookalike",
+   "status": "pass"
+  },
+  {
+   "id": "injected",
+   "status": "pass"
+  },
+  {
+   "id": "redirects",
+   "status": "pass"
+  },
+  {
+   "id": "drainer",
+   "status": "skip"
+  },
+  {
+   "id": "wallet",
+   "status": "skip"
+  },
+  {
+   "id": "registrar",
+   "status": "pass"
+  },
+  {
+   "id": "uploads",
+   "status": "skip"
+  }
+ ]
+}

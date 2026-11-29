@@ -1,0 +1,166 @@
+{
+ "host": "a test site built with typical attacks",
+ "grade": "F",
+ "score": 0,
+ "checks": [
+  {
+   "id": "https",
+   "status": "pass"
+  },
+  {
+   "id": "redirect",
+   "status": "high"
+  },
+  {
+   "id": "cert",
+   "status": "pass"
+  },
+  {
+   "id": "cert-expiry",
+   "status": "pass"
+  },
+  {
+   "id": "tls13",
+   "status": "pass"
+  },
+  {
+   "id": "legacy-tls",
+   "status": "pass"
+  },
+  {
+   "id": "pq",
+   "status": "medium"
+  },
+  {
+   "id": "hsts",
+   "status": "medium"
+  },
+  {
+   "id": "csp",
+   "status": "medium"
+  },
+  {
+   "id": "framing",
+   "status": "medium"
+  },
+  {
+   "id": "nosniff",
+   "status": "low"
+  },
+  {
+   "id": "referrer",
+   "status": "note"
+  },
+  {
+   "id": "permissions",
+   "status": "note"
+  },
+  {
+   "id": "banner",
+   "status": "pass"
+  },
+  {
+   "id": "cookies",
+   "status": "pass"
+  },
+  {
+   "id": "cookies-httponly",
+   "status": "pass"
+  },
+  {
+   "id": "mixed",
+   "status": "pass"
+  },
+  {
+   "id": "forms",
+   "status": "pass"
+  },
+  {
+   "id": "sri",
+   "status": "medium"
+  },
+  {
+   "id": "service-keys",
+   "status": "pass"
+  },
+  {
+   "id": "secrets",
+   "status": "pass"
+  },
+  {
+   "id": "libraries",
+   "status": "pass"
+  },
+  {
+   "id": "spf",
+   "status": "medium"
+  },
+  {
+   "id": "dmarc",
+   "status": "medium"
+  },
+  {
+   "id": "dnssec",
+   "status": "note"
+  },
+  {
+   "id": "caa",
+   "status": "note"
+  },
+  {
+   "id": "subdomains",
+   "status": "skip"
+  },
+  {
+   "id": "exposed-files",
+   "status": "skip"
+  },
+  {
+   "id": "open-database",
+   "status": "skip"
+  },
+  {
+   "id": "blocklists",
+   "status": "critical"
+  },
+  {
+   "id": "lookalike",
+   "status": "pass"
+  },
+  {
+   "id": "injected",
+   "status": "high"
+  },
+  {
+   "id": "redirects",
+   "status": "high"
+  },
+  {
+   "id": "drainer",
+   "status": "critical"
+  },
+  {
+   "id": "wallet",
+   "status": "high"
+  },
+  {
+   "id": "registrar",
+   "status": "skip"
+  },
+  {
+   "id": "uploads",
+   "status": "note"
+  }
+ ],
+ "findings": [
+  "The pages load code from a domain on phishing or malware lists",
+  "Code that behaves like a wallet drainer",
+  "The site asks for a wallet recovery phrase or private key",
+  "A page that connects wallets has no Content-Security-Policy for scripts",
+  "Obfuscated code that loads more code or sends visitors elsewhere",
+  "Some visitors are redirected to another site",
+  "The http:// version does not redirect to https://",
+  "Wallet code downloads more code from a CDN at run time",
+  "Wallet code is loaded from a public CDN without a fixed version or integrity check"
+ ]
+}
