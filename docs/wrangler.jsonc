@@ -1,0 +1,10 @@
+// Cloudflare: serves this folder as a static site (no Worker code, so it costs nothing).
+// Deploy with the dashboard's Git integration (path /docs) or: npx wrangler deploy
+{
+  "name": "vaglio",
+  "compatibility_date": "2026-11-29",
+  "assets": {
+    "directory": ".",
+    "not_found_handling": "404-page"
+  }
+}

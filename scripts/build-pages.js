@@ -436,8 +436,41 @@ td.num { white-space: nowrap; font-weight: 700; }
 </html>
 `;
 
+const notFound = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Page not found · vaglio</title><link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+@font-face { font-family: "Atkinson Next"; src: url("/fonts/atkinson-hyperlegible-next-latin-800-normal.woff2") format("woff2"); font-weight: 800; }
+@font-face { font-family: "Atkinson Next"; src: url("/fonts/atkinson-hyperlegible-next-latin-400-normal.woff2") format("woff2"); font-weight: 400; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f2f4f1; color: #14262b; font-family: "Atkinson Next", system-ui, sans-serif; font-size: 1.125rem; }
+main { width: min(100% - 2.5rem, 34rem); }
+h1 { font-weight: 800; font-size: 2.2rem; letter-spacing: -0.02em; margin: 1.2rem 0 0.6rem; }
+p { margin: 0 0 1.2rem; color: #46595e; }
+a { color: inherit; font-weight: 700; }
+</style></head>
+<body><main><img src="/favicon.svg" alt="" width="48" height="48">
+<h1>This page fell through the sieve.</h1>
+<p>There is nothing at this address.</p>
+<a href="/">Go to the vaglio home page</a></main></body></html>
+`;
+// Cloudflare serves docs/ as a static site with no Worker code: free, and deployed from Git with path /docs.
+const wrangler = `// Cloudflare: serves this folder as a static site (no Worker code, so it costs nothing).
+// Deploy with the dashboard's Git integration (path /docs) or: npx wrangler deploy
+{
+  "name": "vaglio",
+  "compatibility_date": "2026-11-29",
+  "assets": {
+    "directory": ".",
+    "not_found_handling": "404-page"
+  }
+}
+`;
+
 fs.mkdirSync(path.join(out, 'fonts'), { recursive: true });
 fs.writeFileSync(path.join(out, 'index.html'), html);
+fs.writeFileSync(path.join(out, '404.html'), notFound);
+fs.writeFileSync(path.join(out, 'wrangler.jsonc'), wrangler);
+fs.writeFileSync(path.join(out, '.assetsignore'), 'wrangler.jsonc\n.assetsignore\n.nojekyll\n');
 fs.writeFileSync(path.join(out, '.nojekyll'), '');
 fs.copyFileSync(path.join(root, 'public', 'favicon.svg'), path.join(out, 'favicon.svg'));
 for (const f of fs.readdirSync(path.join(root, 'public', 'fonts'))) fs.copyFileSync(path.join(root, 'public', 'fonts', f), path.join(out, 'fonts', f));
